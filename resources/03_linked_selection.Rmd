@@ -9625,3 +9625,232 @@ vw_va %>%
 ggsave(paste0("../results/by-date/", today, "/vw_va_vs_bio1_by_window.pdf"),
        height = 6, width = 11, device = cairo_pdf)
 ```
+
+
+# Va and Ne against site temperature
+
+```{r vw_va_ne_data}
+# Self-contained inputs for the Va/Ne-versus-climate blocks below, so they run
+# from a fresh session: the per-site tables are read from the newest dated results
+# folder that holds them, falling back to the copy downloaded from Savio (the
+# cluster was down for maintenance), and bio1 comes from worldclim_sitesdata.rda
+# when it is present, else from a local site table that carries the same per-site
+# values. The message() names whichever source was used, so a figure can never
+# silently rest on the stand-in.
+vw_download_dir <- path.expand("~/savio-results/2026-12-01/gn/2026-11-24")
+vw_bio1_csv <- path.expand("~/moi_lab_projects/kMate/analysis/grenenet_selection/genes/dissection/results/cark_sv_site_traj.csv")
+
+vw_ne_find_dir <- function() {
+  cand <- list.dirs("../results/by-date", recursive = FALSE)
+  if (length(cand)) {
+    has <- vapply(cand, function(d) length(list.files(d, pattern = "^vw_site[0-9]+\\.csv$")) > 0, logical(1))
+    cand <- cand[has]
+    if (length(cand)) return(cand[which.max(as.Date(basename(cand)))])
+  }
+  if (dir.exists(vw_download_dir)) return(vw_download_dir)
+  NA_character_
+}
+vw_ne_dir <- vw_ne_find_dir()
+stopifnot(!is.na(vw_ne_dir))
+print(vw_ne_dir)
+
+# window -> label, analysis set, and the generation the window ends on
+vw_window_label <- function(w) {
+  ifelse(w == "base_to_first", "base to gen 1",
+  ifelse(w == "base_to_last", "base to last gen",
+  ifelse(grepl("^gen[0-9]+_to_gen[0-9]+$", w),
+         sub("^gen([0-9]+)_to_gen([0-9]+)$", "gen \\1 to \\2", w), w)))
+}
+vw_window_set <- function(w) {
+  ifelse(w == "base_to_first", "base to gen 1",
+  ifelse(w == "base_to_last", "base to last gen", "consecutive generations"))
+}
+vw_end_gen <- function(w) {
+  out <- rep(NA_integer_, length(w))
+  out[w == "base_to_first"] <- 1L
+  j <- grepl("^gen[0-9]+_to_gen[0-9]+$", w)
+  out[j] <- as.integer(sub("^gen[0-9]+_to_gen([0-9]+)$", "\\1", w[j]))
+  out
+}
+
+read_vw <- function(pattern, dir) {
+  f <- list.files(dir, pattern = pattern, full.names = TRUE)
+  if (!length(f)) return(NULL)
+  bind_rows(lapply(f, utils::read.csv)) %>%
+    mutate(site = as.integer(site),
+           window = as.character(window),
+           window_label = vw_window_label(window),
+           window_set = factor(vw_window_set(window),
+                               levels = c("base to gen 1", "consecutive generations", "base to last gen")),
+           end_gen = vw_end_gen(window))
+}
+vw_ne_va   <- read_vw("^vw_site[0-9]+\\.csv$", vw_ne_dir)
+vw_ne_perm <- read_vw("^vw_perm_site[0-9]+\\.csv$", vw_ne_dir)
+
+vw_bio1_site <- local({
+  rda <- "../data/worldclim_sitesdata.rda"
+  if (file.exists(rda)) {
+    e <- new.env(); load(rda, envir = e)
+    d <- as.data.frame(get(ls(e)[1], envir = e))
+    message("bio1 from worldclim_sitesdata.rda")
+    return(transmute(d, site = as.integer(site), bio1 = as.numeric(bio1)))
+  }
+  if (file.exists(vw_bio1_csv)) {
+    message("bio1 from the local kMate site table (stand-in for worldclim_sitesdata)")
+    d <- utils::read.csv(vw_bio1_csv)
+    return(distinct(transmute(d, site = as.integer(site), bio1 = as.numeric(bio1))))
+  }
+  stop("no bio1 source: put worldclim_sitesdata.rda in data/ or set vw_bio1_csv")
+})
+
+cat("sites with Va:", length(unique(vw_ne_va$site)),
+    " windows:", length(unique(vw_ne_va$window)), "\n")
+```
+
+```{r vw_va_ne_site_summary}
+# One row per site and window set: the site's mean Va/Ne across its windows, and
+# the fraction of those windows that separated from the locus-permutation null
+# (29_vw_perm_null.R). Averaging per site keeps the site, not the window, as the
+# unit, since windows within a site are not independent.
+vw_perm_site <- if (!is.null(vw_ne_perm)) {
+  vw_ne_perm %>%
+    group_by(site, window_set) %>%
+    summarise(frac_sig = mean(p_perm < 0.05, na.rm = TRUE),
+              n_perm_windows = n(), .groups = "drop")
+} else {
+  tibble(site = integer(),
+         window_set = factor(levels = c("base to gen 1", "consecutive generations", "base to last gen")),
+         frac_sig = numeric(), n_perm_windows = integer())
+}
+
+vw_ne_site <- vw_ne_va %>%
+  group_by(site, window_set) %>%
+  summarise(Va = mean(Va, na.rm = TRUE),
+            Ne = mean(Ne, na.rm = TRUE),
+            s = mean(s, na.rm = TRUE),
+            n_loci = mean(n_loci, na.rm = TRUE),
+            n_plots = mean(n_plots, na.rm = TRUE),
+            n_windows = n(), .groups = "drop") %>%
+  left_join(vw_perm_site, by = c("site", "window_set")) %>%
+  left_join(vw_bio1_site, by = "site") %>%
+  # Ne is a reciprocal (Ne = 0.5/b) with a heavy right tail, so it is reported on
+  # a log scale and tested by rank; b is the linear-scale form of the same number
+  mutate(b = 0.5 / Ne, log10_Ne = log10(Ne))
+
+print(vw_ne_site %>% count(window_set))
+summary(vw_ne_site[, c("Va", "Ne", "b", "s", "bio1")])
+
+# shuffle the site labels: does the observed rank correlation survive, at the
+# level of the comparison rather than of the individual window
+perm_rho <- function(x, y, B = 2000) {
+  ok <- is.finite(x) & is.finite(y)
+  x <- x[ok]; y <- y[ok]
+  if (length(x) < 4) return(NA_real_)
+  rho <- cor(x, y, method = "spearman")
+  null <- vapply(seq_len(B), function(i) cor(x, sample(y), method = "spearman"), numeric(1))
+  mean(abs(null) >= abs(rho))
+}
+```
+
+```{r vw_va_bio1_base}
+# Va for the founding-year window only: from the seed mix to the first measured
+# generation, one point per site. This is the window where the LD multiplier is
+# exact (ngen = 1) and where every site contributes, so it is the cleanest single
+# estimate to compare against temperature.
+vw_va_base <- vw_ne_site %>%
+  filter(window_set == "base to gen 1", is.finite(Va), is.finite(bio1)) %>%
+  arrange(bio1)
+
+vw_va_base_rho <- cor(vw_va_base$bio1, vw_va_base$Va, method = "spearman")
+vw_va_base_p   <- perm_rho(vw_va_base$bio1, vw_va_base$Va)
+vw_va_base_fit <- lm(Va ~ bio1, data = vw_va_base)
+
+ggplot(vw_va_base, aes(x = bio1, y = Va)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3, linewidth = 0.6) +
+  geom_point(aes(colour = bio1), size = 2.6) +
+  scale_color_scico(palette = "berlin") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"),
+       y = expression(V[a]),
+       colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
+       title = expression(V[a] * " from the seed mix to generation 1"),
+       subtitle = sprintf("n = %d sites, Spearman rho = %.2f, permutation p = %.3f",
+                          nrow(vw_va_base), vw_va_base_rho, vw_va_base_p))
+
+ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1.pdf"),
+       width = 7, height = 5.5, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1.png"),
+       width = 7, height = 5.5, dpi = 150)
+```
+
+```{r vw_ne_bio1_base}
+# The same window and the same sites, for the drift side of the estimate. Ne is a
+# reciprocal and heavy-tailed, so it is shown as log10 Ne and tested by rank.
+vw_ne_base <- vw_ne_site %>%
+  filter(window_set == "base to gen 1", is.finite(Ne), is.finite(bio1))
+
+vw_ne_base_rho <- cor(vw_ne_base$bio1, vw_ne_base$log10_Ne, method = "spearman")
+vw_ne_base_p   <- perm_rho(vw_ne_base$bio1, vw_ne_base$log10_Ne)
+
+ggplot(vw_ne_base, aes(x = bio1, y = log10_Ne)) +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3, linewidth = 0.6) +
+  geom_point(aes(colour = bio1), size = 2.6) +
+  scale_color_scico(palette = "berlin") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"),
+       y = expression(log[10] * N[e]),
+       colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
+       title = expression(N[e] * " from the seed mix to generation 1"),
+       subtitle = sprintf("n = %d sites, Spearman rho = %.2f, permutation p = %.3f",
+                          nrow(vw_ne_base), vw_ne_base_rho, vw_ne_base_p))
+
+ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1.pdf"),
+       width = 7, height = 5.5, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1.png"),
+       width = 7, height = 5.5, dpi = 150)
+```
+
+```{r vw_va_ne_bio1_corr}
+# Every window set and both quantities as numbers. rho is Spearman (Ne is tested
+# by rank for the reason above); p_perm shuffles the site labels 2000 times.
+vw_corr <- bind_rows(lapply(levels(vw_ne_site$window_set), function(ws) {
+  d <- filter(vw_ne_site, window_set == ws)
+  bind_rows(lapply(c("Va", "log10_Ne", "b"), function(m) {
+    ok <- is.finite(d[[m]]) & is.finite(d$bio1)
+    tibble(metric = m, n = sum(ok),
+           rho = if (sum(ok) >= 4) cor(d[[m]][ok], d$bio1[ok], method = "spearman") else NA_real_,
+           p_perm = perm_rho(d[[m]], d$bio1),
+           slope = if (sum(ok) >= 4) unname(coef(lm(d[[m]][ok] ~ d$bio1[ok]))[2]) else NA_real_)
+  })) %>%
+    mutate(window_set = ws, .before = 1)
+}))
+
+print(as.data.frame(vw_corr))
+write.csv(vw_corr, paste0("../results/by-date/", today, "/vw_va_ne_bio1_correlations.csv"),
+          row.names = FALSE)
+```
+
+```{r vw_va_ne_by_generation}
+# Va through the experiment, coloured by site temperature the way the G(t) curves
+# above are. One line per site, with the coldest and warmest terciles highlighted
+# so the climate ordering (or its absence) is visible without 30 overlapping lines.
+by_gen <- vw_ne_va %>%
+  filter(!is.na(end_gen)) %>%
+  group_by(site, end_gen) %>%
+  summarise(Va = mean(Va, na.rm = TRUE),
+            log10_Ne = log10(mean(Ne, na.rm = TRUE)), .groups = "drop") %>%
+  left_join(vw_bio1_site, by = "site")
+
+ggplot(by_gen, aes(x = end_gen, y = Va, group = site, colour = bio1)) +
+  geom_line(alpha = 0.45, linewidth = 0.4) +
+  geom_point(size = 1.6, alpha = 0.7) +
+  scale_color_scico(palette = "berlin") +
+  scale_x_continuous(name = "Generation", breaks = 1:5) +
+  labs(x = "Generation", y = expression(V[a]),
+       colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
+       title = expression(V[a] * " through the experiment, by site temperature"))
+
+ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.pdf"),
+       width = 8, height = 5, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
+       width = 8, height = 5, dpi = 150)
+```
