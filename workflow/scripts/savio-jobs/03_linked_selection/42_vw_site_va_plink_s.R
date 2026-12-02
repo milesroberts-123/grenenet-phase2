@@ -57,26 +57,30 @@ ts("records of class ", paste(classes, collapse = ","), ": ", length(keep_rec))
 N <- fread(n_file)                      # pool, n_chrom
 stopifnot(all(c("pool", "n_chrom") %in% names(N)))
 
-D <- fread(trays_csv)
-pools <- names(D)
-gen <- as.integer(sub("^[0-9]+_([0-9]+)_.*$", "\\1", pools))
-site_of <- as.integer(sub("_.*", "", pools))
-plot_of <- sub("^[0-9]+_[0-9]+_", "", pools)
-if (anyNA(gen)) stop("could not parse generations from the trays header")
-
-sites <- sort(unique(site_of))
+# read the header first, then only this site's columns: the trays table is 42 GB
+# and holds all 893 pools, so loading it whole cannot fit and is not needed
+hdr <- names(fread(trays_csv, nrows = 0L))
+pools_all <- hdr
+gen_all <- as.integer(sub("^[0-9]+_([0-9]+)_.*$", "\\1", pools_all))
+site_all <- as.integer(sub("_.*", "", pools_all))
+if (anyNA(gen_all)) stop("could not parse generations from the trays header")
+sites <- sort(unique(site_all))
 if (is.na(task) || task < 0L || task >= length(sites)) stop("task outside 0..", length(sites) - 1L)
 this_site <- sites[task + 1L]
-cols <- which(site_of == this_site)
+cols <- which(site_all == this_site)
+D <- fread(trays_csv, select = cols)
+pools <- names(D)
+gen <- as.integer(sub("^[0-9]+_([0-9]+)_.*$", "\\1", pools))
+plot_of <- sub("^[0-9]+_[0-9]+_", "", pools)
 ts("task ", task, " -> site ", this_site, " (", length(sites), " sites, ", length(cols), " pools)")
 
-n_of_pool <- N$n_chrom[match(pools[cols], N$pool)]
+n_of_pool <- N$n_chrom[match(pools, N$pool)]
 if (anyNA(n_of_pool)) stop(sum(is.na(n_of_pool)), " pool(s) have no chromosome count in ", n_file)
 
 # ---------------------------------------------------------------------------
 # windows: base -> first measured generation, and each adjacent measured pair
 # ---------------------------------------------------------------------------
-ug <- sort(unique(gen[cols]))
+ug <- sort(unique(gen))
 win <- data.table(window = "base_to_first", t0 = 0L, tau = min(ug))
 adj <- ug[which(diff(ug) == 1L)]
 if (length(adj)) {
@@ -88,14 +92,14 @@ win <- unique(win)
 
 # the record subset, filtered once: complete in the seed mix and polymorphic there
 ok_rec <- is.finite(p0) & is.finite(n0) & n0 > 1 & p0 > 0 & p0 < 1
-S0 <- as.matrix(D[keep_rec[ok_rec], ..cols]); storage.mode(S0) <- "double"
+S0 <- as.matrix(D[keep_rec[ok_rec]]); storage.mode(S0) <- "double"
 p0 <- p0[ok_rec]; n0 <- n0[ok_rec]
 ts("records kept for the fit: ", nrow(S0))
 
 res <- list()
 for (w in seq_len(nrow(win))) {
   tau <- win$tau[w]; tt <- win$t0[w]
-  sel <- which(gen[cols] == tau)
+  sel <- which(gen == tau)
   if (length(sel) < 2L) { ts("skip ", win$window[w], ": <2 pools at generation ", tau); next }
 
   if (tt == 0L) {
@@ -104,11 +108,11 @@ for (w in seq_len(nrow(win))) {
     n_base <- n0
     v_base <- mean(p0 * (1 - p0) / (n0 - 1), na.rm = TRUE)
   } else {
-    sel0 <- which(gen[cols] == tt)
-    common <- intersect(plot_of[cols][sel0], plot_of[cols][sel])
+    sel0 <- which(gen == tt)
+    common <- intersect(plot_of[sel0], plot_of[sel])
     if (length(common) < 2L) { ts("skip ", win$window[w], ": <2 plots in both generations"); next }
-    i2 <- sel[match(common, plot_of[cols][sel])]
-    i1 <- sel0[match(common, plot_of[cols][sel0])]
+    i2 <- sel[match(common, plot_of[sel])]
+    i1 <- sel0[match(common, plot_of[sel0])]
     M2 <- S0[, i2, drop = FALSE]; M1 <- S0[, i1, drop = FALSE]
     ok <- rowSums(is.na(M1)) == 0L & rowSums(is.na(M2)) == 0L
     M2 <- M2[ok, , drop = FALSE]; M1 <- M1[ok, , drop = FALSE]
