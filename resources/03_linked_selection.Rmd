@@ -9769,13 +9769,17 @@ ggplot(vw_va_base, aes(x = bio1, y = Va)) +
   geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
   geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3, linewidth = 0.6) +
   geom_point(aes(colour = bio1), size = 2.6) +
-  scale_color_scico(palette = "berlin") +
+  scale_color_scico(palette = "berlin", guide = "none") +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = expression(V[a]),
-       colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
-       title = expression(V[a] * " from the seed mix to generation 1"),
-       subtitle = sprintf("n = %d sites, Spearman rho = %.2f, permutation p = %.3f",
-                          nrow(vw_va_base), vw_va_base_rho, vw_va_base_p))
+       # no title: the top line carries the result itself
+       subtitle = sprintf("n = %d, rho = %.2f, p = %.3f",
+                          nrow(vw_va_base), vw_va_base_rho, vw_va_base_p)) +
+  theme_minimal(base_size = 16) +
+  theme(text = element_text(size = 16, colour = "black"),
+        axis.text = element_text(size = 16, colour = "black"),
+        plot.subtitle = element_text(size = 16, colour = "black", hjust = 0.5),
+        panel.grid.minor = element_blank())
 
 ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1.pdf"),
        width = 7, height = 5.5, device = cairo_pdf)
@@ -9795,13 +9799,16 @@ vw_ne_base_p   <- perm_rho(vw_ne_base$bio1, vw_ne_base$log10_Ne)
 ggplot(vw_ne_base, aes(x = bio1, y = log10_Ne)) +
   geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3, linewidth = 0.6) +
   geom_point(aes(colour = bio1), size = 2.6) +
-  scale_color_scico(palette = "berlin") +
+  scale_color_scico(palette = "berlin", guide = "none") +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = expression(log[10] * N[e]),
-       colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
-       title = expression(N[e] * " from the seed mix to generation 1"),
-       subtitle = sprintf("n = %d sites, Spearman rho = %.2f, permutation p = %.3f",
-                          nrow(vw_ne_base), vw_ne_base_rho, vw_ne_base_p))
+       subtitle = sprintf("n = %d, rho = %.2f, p = %.3f",
+                          nrow(vw_ne_base), vw_ne_base_rho, vw_ne_base_p)) +
+  theme_minimal(base_size = 16) +
+  theme(text = element_text(size = 16, colour = "black"),
+        axis.text = element_text(size = 16, colour = "black"),
+        plot.subtitle = element_text(size = 16, colour = "black", hjust = 0.5),
+        panel.grid.minor = element_blank())
 
 ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1.pdf"),
        width = 7, height = 5.5, device = cairo_pdf)
@@ -9847,7 +9854,13 @@ ggplot(by_gen, aes(x = end_gen, y = Va, group = site, colour = bio1)) +
   scale_x_continuous(name = "Generation", breaks = 1:5) +
   labs(x = "Generation", y = expression(V[a]),
        colour = "Mean\nAnnual\nTemp.\n(\u00B0C)",
-       title = expression(V[a] * " through the experiment, by site temperature"))
+       subtitle = sprintf("%d sites, %d generations, %d windows",
+                          n_distinct(by_gen$site), n_distinct(by_gen$end_gen), nrow(by_gen))) +
+  theme_minimal(base_size = 16) +
+  theme(text = element_text(size = 16, colour = "black"),
+        axis.text = element_text(size = 16, colour = "black"),
+        plot.subtitle = element_text(size = 16, colour = "black", hjust = 0.5),
+        panel.grid.minor = element_blank())
 
 ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.pdf"),
        width = 8, height = 5, device = cairo_pdf)
