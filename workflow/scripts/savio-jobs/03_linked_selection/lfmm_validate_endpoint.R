@@ -34,16 +34,20 @@ n_rec <- 240L; n_snp <- 80L
 cls <- c(rep("snp", n_snp), rep("smallindel", n_rec - n_snp))
 p0 <- runif(n_rec, 0.2, 0.8)
 
-# planted effects: records 81-90 respond to bio1 (0.05 per degC per generation),
-# records 91-100 respond to exposure only; the rest are drift noise
-b <- bio1_site[match(pool_site, sites)]
+# planted effects: records 81-90 move with bio1 only, records 91-100 with exposure
+# only, everything else is noise. The bio1 effect is constant across generations, so
+# a model that ignores exposure still sees it; the exposure-only records are the
+# control that the bio1 column must not flag
+b  <- bio1_site[match(pool_site, sites)]
 ng <- pool_gen
-eff_b <- c(rep(0, n_snp), rep(c(0.05, 0, 0), c(10L, 10L, n_rec - n_snp - 20L)))
-eff_n <- c(rep(0, n_snp + 10L), rep(0.02, 10L), rep(0, n_rec - n_snp - 20L))
+z_b <- (b - mean(b)) / sd(b)
 
-af <- outer(ng, eff_b) + outer(ng, eff_n) + outer(b - mean(b), eff_b) * 0 + 
-  matrix(rnorm(length(ng) * n_rec, 0, 0.01), length(ng), n_rec)
-af <- af + matrix(p0, nrow = length(ng), ncol = n_rec, byrow = TRUE)
+signal <- matrix(0, length(ng), n_rec)
+signal[, 81:90]  <- 0.15 * z_b                # bio1 effect, no exposure dependence
+signal[, 91:100] <- 0.02 * ng                # exposure effect, no bio1 dependence
+
+af <- p0_m <- matrix(p0, nrow = length(ng), ncol = n_rec, byrow = TRUE)
+af <- af + signal + matrix(rnorm(length(ng) * n_rec, 0, 0.01), length(ng), n_rec)
 af <- pmin(pmax(af, 0.001), 0.999)
 
 # trays are records x pools, so transpose the pools x records fixture
