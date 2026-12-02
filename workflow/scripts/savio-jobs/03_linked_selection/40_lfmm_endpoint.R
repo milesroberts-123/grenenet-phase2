@@ -122,12 +122,31 @@ ts("matrix: ", np, " x ", nr, " (", round(object.size(Yt) / 2^30, 2), " GB)")
 # ---------------------------------------------------------------------------
 # 4. K: broken stick, then lambda sweep on this matrix
 # ---------------------------------------------------------------------------
-broken_stick <- function(p) vapply(seq_len(p), function(k) sum(1 / seq(k, p)) / p, numeric(1))
-C <- crossprod(Yt - rowMeans(Yt)) / nr
-ev <- sort(pmax(eigen(C, symmetric = TRUE, only.values = TRUE)$values, 0), decreasing = TRUE)
-prop <- ev / sum(ev); bs <- broken_stick(length(ev)); above <- prop > bs
-K_bs <- if (any(!above)) which(!above)[1] - 1L else length(ev)
-ts("broken-stick K = ", K_bs, "  cum var = ", round(cumsum(prop)[max(K_bs, 1L)], 3))
+broken_stick <- function(p) {
+  # sum(1 / seq(k, p)) / p for every k. The naive double loop is O(p^2) -- at
+  # p = 428,756 that is 9e10 terms -- so use the harmonic identity
+  # sum_{j=k}^{p} 1/j = H_p - H_{k-1}, which is O(p).
+  H <- cumsum(1 / seq_len(p))
+  (H[p] - c(0, H[-p])) / p
+}
+# The record x record covariance is nr^2: at 428,756 records that is 1.37 TiB, which
+# is what killed the first submission. It is also unnecessary -- with np plots the
+# nr x nr matrix has rank at most np, so its non-zero eigenvalues are those of the
+# np x np Gram matrix and the remaining nr - np are exactly zero.
+Yc <- Yt - rowMeans(Yt)
+ev <- sort(pmax(eigen(tcrossprod(Yc) / nr, symmetric = TRUE, only.values = TRUE)$values, 0),
+           decreasing = TRUE)
+prop <- c(ev, rep(0, nr - length(ev)))
+prop <- prop / sum(prop)
+bs <- broken_stick(nr)
+above <- prop > bs
+K_bs <- if (any(!above)) which(!above)[1] - 1L else nr
+# p >> n makes this stopping rule uninformative: every one of the np non-zero
+# components clears the broken stick, so K_bs collapses to np. Reported for the
+# record, decided by the lambda sweep.
+ts("broken-stick K = ", K_bs, " of at most ", np, " non-zero components (p = ", nr,
+   " >> n = ", np, ": rule is uninformative here)  cum var = ",
+   round(cumsum(prop)[max(K_bs, 1L)], 3))
 
 sweep <- NULL
 K <- suppressWarnings(as.integer(Kspec))
