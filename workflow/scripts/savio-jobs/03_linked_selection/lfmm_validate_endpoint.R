@@ -83,9 +83,10 @@ stopifnot(nrow(plots_tab) == 24L,
 # 160 non-SNP records survive the class filter and the MAF filter
 stopifnot(nrow(res) == n_rec - n_snp)
 
-# the planted bio1 records must be found, and the exposure-only records must not
-sig_b <- res$pval_bio1[81:90]
-sig_n <- res$pval_bio1[91:100]
+# the planted bio1 records must be found, and the exposure-only records must not.
+# res holds NON-SNP records only, so original records 81-100 are rows 1-20 here
+sig_b <- res$pval_bio1[1:10]
+sig_n <- res$pval_bio1[11:20]
 cat(sprintf("planted bio1 records: p < 1e-6 in %d/10\n", sum(sig_b < 1e-6)))
 cat(sprintf("exposure-only records: p < 1e-3 in %d/10\n", sum(sig_n < 1e-3)))
 
