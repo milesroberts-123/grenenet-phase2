@@ -9867,3 +9867,87 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.pdf"),
 ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
+
+# LFMM on plot endpoints
+
+```{r lfmm_endpoint_data}
+# The reference pipeline fits one LFMM on the final generation, with every pool as a
+# row: Y = AF(final) - p0 and X = one climate axis. Their sampling was balanced, so
+# "final" meant generation 9 for every plot. Ours is not, so the same design becomes
+# one row per plot at that plot's OWN last sample, with elapsed generations as a
+# second predictor -- otherwise the bio1 coefficient absorbs "plots sampled later".
+# 40_lfmm_endpoint.sbatch fits two variants: every plot, and plots sampled in at
+# least three generations.
+lfmm_ep_dir <- local({
+  # the LFMM jobs write ../results/<date>/, the Va jobs ../results/by-date/<date>/,
+  # and the saved copies sit under the Savio download, so search all three
+  cand <- c(list.dirs("../results/by-date", recursive = FALSE),
+            list.dirs("../results", recursive = FALSE),
+            Sys.glob(path.expand("~/savio-results/*/gn/*")))
+  cand <- cand[file.exists(file.path(cand, "lfmm_endpoint_min1.csv"))]
+  if (!length(cand)) NA_character_ else cand[which.max(as.Date(basename(cand)))]
+})
+stopifnot(!is.na(lfmm_ep_dir))
+print(lfmm_ep_dir)
+
+lfmm_ep <- list.files(lfmm_ep_dir, pattern = "^lfmm_endpoint_min[0-9]+\\.csv$", full.names = TRUE) %>%
+  lapply(fread) %>%
+  bind_rows()
+
+lfmm_ep_design <- list.files(lfmm_ep_dir, pattern = "^lfmm_endpoint_design_min[0-9]+\\.csv$",
+                             full.names = TRUE) %>%
+  lapply(fread) %>%
+  bind_rows()
+
+print(as.data.frame(lfmm_ep_design))
+
+lfmm_ep_summary <- lfmm_ep[, .(records = .N,
+                               p_lt_1e5 = sum(pval_bio1 < 1e-5, na.rm = TRUE),
+                               expected_1e5 = .N * 1e-5,
+                               p_lt_1e3 = sum(pval_bio1 < 1e-3, na.rm = TRUE),
+                               expected_1e3 = .N * 1e-3,
+                               min_p = min(pval_bio1, na.rm = TRUE),
+                               lambda_bio1 = unique(lambda_bio1)[1],
+                               lambda_ngen = unique(lambda_ngen)[1],
+                               K = unique(K)[1]),
+                           by = min_generations]
+print(as.data.frame(lfmm_ep_summary))
+```
+
+```{r lfmm_endpoint_pdist}
+# Raw p for the climate axis, against the uniform null: one panel per design, the
+# dashed line at the expected count per bin. n, lambda and K go in the facet label
+# rather than a shared subtitle, because they differ between the two designs and
+# no bin should be read without them.
+lfmm_ep_label <- lfmm_ep[, .(n = .N,
+                             lambda = unique(lambda_bio1)[1],
+                             K = unique(K)[1]), by = min_generations]
+lfmm_ep_label[, variant := sprintf("plots in >= %d generations  (n = %s, lambda = %.2f, K = %d)",
+                                   min_generations, format(n, big.mark = ","), lambda, K)]
+
+lfmm_ep %>%
+  mutate(bin = cut(pval_bio1, breaks = seq(0, 1, by = 0.05), include.lowest = TRUE),
+         x = as.numeric(sub("^[\\[(]([0-9.]+),.*$", "\\1", bin)) + 0.025) %>%
+  count(min_generations, x) %>%
+  group_by(min_generations) %>%
+  mutate(expected = sum(n) / n()) %>%
+  ungroup() %>%
+  left_join(lfmm_ep_label[, .(min_generations, variant)], by = "min_generations") %>%
+  ggplot(aes(x = x, y = n)) +
+  geom_col(width = 0.04, fill = "grey35") +
+  geom_hline(aes(yintercept = expected), linetype = "dashed", colour = "firebrick") +
+  facet_wrap(~variant, ncol = 1, scales = "free_y") +
+  scale_x_continuous(breaks = seq(0.05, 0.95, by = 0.1), limits = c(0, 1)) +
+  labs(x = "raw p, bio1 axis", y = "records") +
+  theme_minimal(base_size = 16) +
+  theme(text = element_text(size = 16, colour = "black"),
+        axis.text = element_text(size = 14, colour = "black"),
+        panel.grid.minor = element_blank())
+
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.pdf"),
+       width = 8, height = 7, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.png"),
+       width = 8, height = 7, dpi = 150)
+
+
+```
