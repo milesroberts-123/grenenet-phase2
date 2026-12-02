@@ -9640,18 +9640,29 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_vs_bio1_by_window.pdf"),
 vw_download_dir <- path.expand("~/savio-results/2026-12-01/gn/2026-11-24")
 vw_bio1_csv <- path.expand("~/moi_lab_projects/kMate/analysis/grenenet_selection/genes/dissection/results/cark_sv_site_traj.csv")
 
-vw_ne_find_dir <- function() {
-  cand <- list.dirs("../results/by-date", recursive = FALSE)
+# two sources exist for the same per-site Va/Ne table: the haplotype-based s
+# (vw_site*.csv) and the PLINK-based s with the chromosome-sampling correction
+# (vw_plinks_site*.csv). vw_s_source picks which one the blocks below describe.
+vw_s_source <- "plink"          # "plink" or "hap"
+vw_pattern <- if (vw_s_source == "plink") "^vw_plinks_site[0-9]+\\.csv$" else "^vw_site[0-9]+\\.csv$"
+vw_perm_pattern <- "^vw_perm_site[0-9]+\\.csv$"
+
+vw_ne_find_dir <- function(pattern) {
+  # the PLINK-s run writes ../results/<date>/, the haplotype run wrote
+  # ../results/by-date/<date>/; search both, then the Savio download
+  cand <- c(list.dirs("../results/by-date", recursive = FALSE),
+            list.dirs("../results", recursive = FALSE),
+            Sys.glob(path.expand("~/savio-results/*/gn/*")))
+  cand <- cand[vapply(cand, function(d) length(list.files(d, pattern = pattern)) > 0, logical(1))]
   if (length(cand)) {
-    has <- vapply(cand, function(d) length(list.files(d, pattern = "^vw_site[0-9]+\\.csv$")) > 0, logical(1))
-    cand <- cand[has]
-    if (length(cand)) return(cand[which.max(as.Date(basename(cand)))])
+    dates <- suppressWarnings(as.Date(basename(cand)))
+    return(cand[order(dates, decreasing = TRUE, na.last = TRUE)][1])
   }
-  if (dir.exists(vw_download_dir)) return(vw_download_dir)
   NA_character_
 }
-vw_ne_dir <- vw_ne_find_dir()
+vw_ne_dir <- vw_ne_find_dir(vw_pattern)
 stopifnot(!is.na(vw_ne_dir))
+cat("Va source:", vw_s_source, "\n")
 print(vw_ne_dir)
 
 # window -> label, analysis set, and the generation the window ends on
@@ -9684,8 +9695,8 @@ read_vw <- function(pattern, dir) {
                                levels = c("base to gen 1", "consecutive generations", "base to last gen")),
            end_gen = vw_end_gen(window))
 }
-vw_ne_va   <- read_vw("^vw_site[0-9]+\\.csv$", vw_ne_dir)
-vw_ne_perm <- read_vw("^vw_perm_site[0-9]+\\.csv$", vw_ne_dir)
+vw_ne_va   <- read_vw(vw_pattern, vw_ne_dir)
+vw_ne_perm <- read_vw(vw_perm_pattern, vw_ne_dir)
 
 vw_bio1_site <- local({
   rda <- "../data/worldclim_sitesdata.rda"
@@ -9781,9 +9792,9 @@ ggplot(vw_va_base, aes(x = bio1, y = Va)) +
         plot.subtitle = element_text(size = 16, colour = "black", hjust = 0.5),
         panel.grid.minor = element_blank())
 
-ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1.pdf"),
+ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1_", vw_s_source, ".pdf"),
        width = 7, height = 5.5, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1.png"),
+ggsave(paste0("../results/by-date/", today, "/vw_va_base_to_gen1_bio1_", vw_s_source, ".png"),
        width = 7, height = 5.5, dpi = 150)
 ```
 
@@ -9810,9 +9821,9 @@ ggplot(vw_ne_base, aes(x = bio1, y = log10_Ne)) +
         plot.subtitle = element_text(size = 16, colour = "black", hjust = 0.5),
         panel.grid.minor = element_blank())
 
-ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1.pdf"),
+ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1_", vw_s_source, ".pdf"),
        width = 7, height = 5.5, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1.png"),
+ggsave(paste0("../results/by-date/", today, "/vw_ne_base_to_gen1_bio1_", vw_s_source, ".png"),
        width = 7, height = 5.5, dpi = 150)
 ```
 
