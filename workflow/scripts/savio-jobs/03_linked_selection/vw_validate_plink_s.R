@@ -21,7 +21,13 @@ stopifnot(file.exists(script))
 
 set.seed(7)
 n_loci <- 400L; n_plots <- 4L; n_chrom <- 200L
-p0 <- runif(n_loci, 0.3, 0.7)
+p0_true <- runif(n_loci, 0.3, 0.7)
+# the seed mix is itself a sample of the founders: n0 = 462 (2 x 231), so the base
+# frequency carries error that is SHARED by every plot at a locus. Without this the
+# correction would have nothing to remove and would bias Va downward.
+n0_founders <- 462L
+p0 <- rbinom(n_loci, n0_founders, p0_true) / n0_founders
+p0 <- pmin(pmax(p0, 0.001), 0.999)
 s_true <- 0.01
 var_shared <- 0.0015                      # cov between plots at a locus
 # the estimator works on covariances standardised by the base heterozygosity, so
@@ -33,14 +39,14 @@ shared <- rnorm(n_loci, 0, sqrt(var_shared))
 drift_sd <- 0.02
 true_dp <- matrix(shared, n_loci, n_plots) + matrix(rnorm(n_loci * n_plots, 0, drift_sd), n_loci, n_plots)
 # what a pool actually reports: a binomial sample of the true frequency
-p_obs <- matrix(p0, n_loci, n_plots) + true_dp
+p_obs <- matrix(p0_true, n_loci, n_plots) + true_dp
 p_obs <- matrix(rbinom(length(p_obs), n_chrom, as.vector(p_obs)) / n_chrom, n_loci, n_plots)
 p_obs <- pmin(pmax(p_obs, 0.001), 0.999)
 
 pools <- paste0("1_1_", seq_len(n_plots))
 trays <- as.data.table(p_obs); setnames(trays, pools)
 seedmix <- data.table(chrom = "Chr3", pos = seq_len(n_loci), class = "snp",
-                      X0_0_0 = p0, n_called = 1e7L)
+                      X0_0_0 = p0)   # no n_called: exercises the 462-founder fallback
 n_file <- data.table(pool = pools, n_chrom = n_chrom)
 
 dir <- file.path(tempdir(), "vw_plink_s_fixture")

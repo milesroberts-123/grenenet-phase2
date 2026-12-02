@@ -43,7 +43,7 @@ fi
 # chromosomes sampled per pool = 2 x flowers collected
 NFILE=$TMPDIR/vw_plink_s/pool_n_chrom.csv
 if [[ ! -s "$NFILE" ]]; then
-  awk -F, 'NR > 1 { print $1 "," 2 * $5 }' "$FLOWERS" > "$NFILE"
+  awk -F, 'BEGIN { print "pool,n_chrom" } NR > 1 { print $1 "," 2 * $5 }' "$FLOWERS" > "$NFILE"
   echo "n_chrom file: $(wc -l < "$NFILE") pools"
 fi
 

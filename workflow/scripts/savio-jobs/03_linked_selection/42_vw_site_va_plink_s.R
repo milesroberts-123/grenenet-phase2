@@ -47,7 +47,14 @@ s_value <- S$s[1]
 s_pairs <- S$n_pairs[1]
 ts("s = ", signif(s_value, 6), " from ", format(s_pairs, big.mark = ","), " PLINK pairs")
 
-sm <- fread(seedmix_csv, select = c("chrom", "pos", "class", "X0_0_0", "n_called"))
+# the biallelic seed-mix table carries no call counts, so n0 falls back to the
+# founder panel size (2 x 231) when the column is absent
+sm_names <- names(fread(seedmix_csv, nrows = 0L))
+sm <- fread(seedmix_csv, select = intersect(c("chrom", "pos", "class", "X0_0_0", "n_called"), sm_names))
+if (!"n_called" %in% names(sm)) {
+  message("seed mix has no n_called column: using n0 = 462 (2 x 231 founders)")
+  sm[, n_called := 462L]
+}
 keep_rec <- which(sm$class %in% classes)
 if (!length(keep_rec)) stop("no records of class ", paste(classes, collapse = ","))
 p0 <- sm$X0_0_0[keep_rec]
