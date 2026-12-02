@@ -46,7 +46,8 @@ af <- outer(ng, eff_b) + outer(ng, eff_n) + outer(b - mean(b), eff_b) * 0 +
 af <- af + matrix(p0, nrow = length(ng), ncol = n_rec, byrow = TRUE)
 af <- pmin(pmax(af, 0.001), 0.999)
 
-trays <- as.data.table(af); setnames(trays, pool_names)
+# trays are records x pools, so transpose the pools x records fixture
+trays <- as.data.table(t(af)); setnames(trays, pool_names)
 seedmix <- data.table(chrom = "Chr3", pos = seq_len(n_rec), class = cls, X0_0_0 = p0)
 climate <- data.table(site = rep(sites, each = 5), year = rep(2018:2022, 3),
                       bio1 = rep(bio1_site, each = 5))
@@ -74,8 +75,7 @@ stopifnot(nrow(plots_tab) == 9L,
           table(plots_tab$endpoint_gen)[["5"]] == 3L)
 
 # 160 non-SNP records survive the class filter and the MAF filter
-stopifnot(nrow(res) == n_rec - n_snp,
-          nrow(res) == nrow(plots_tab) * 0 + nrow(res))
+stopifnot(nrow(res) == n_rec - n_snp)
 
 # the planted bio1 records must be found, and the exposure-only records must not
 sig_b <- res$pval_bio1[81:90]
