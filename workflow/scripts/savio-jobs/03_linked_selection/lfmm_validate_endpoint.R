@@ -17,12 +17,14 @@ suppressPackageStartupMessages({library(data.table); library(lfmm)})
 here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
 set.seed(31)
 
-sites <- c(1L, 2L, 3L)
-bio1_site <- c(8, 15, 22)
-plots <- 1:3
+# 6 sites x 4 plots, so there is enough replication for K latent factors to be
+# estimated without eating the signal
+sites <- 1:6
+bio1_site <- c(8, 11, 14, 17, 20, 23)
+plots <- 1:4
 gens <- 1:5
 # plot ends early in some site x plot combinations, to exercise "each plot's own last"
-end_at <- c(2, 3, 5)          # plot 1 stops at gen 2, plot 2 at gen 3, plot 3 at gen 5
+end_at <- c(2, 3, 4, 5)       # plot 1 stops at gen 2, plot 2 at 3, plot 3 at 4, plot 4 at 5
 
 pool_names <- character(); pool_gen <- integer(); pool_site <- integer()
 for (s in sites) for (p in plots) for (g in seq_len(end_at[p])) {
@@ -53,7 +55,7 @@ af <- pmin(pmax(af, 0.001), 0.999)
 # trays are records x pools, so transpose the pools x records fixture
 trays <- as.data.table(t(af)); setnames(trays, pool_names)
 seedmix <- data.table(chrom = "Chr3", pos = seq_len(n_rec), class = cls, X0_0_0 = p0)
-climate <- data.table(site = rep(sites, each = 5), year = rep(2018:2022, 3),
+climate <- data.table(site = rep(sites, each = 5), year = rep(2018:2022, length(sites)),
                       bio1 = rep(bio1_site, each = 5))
 
 dir <- file.path(tempdir(), "lfmm_endpoint_fixture")
@@ -73,10 +75,10 @@ cat(paste(tail(st, 12), collapse = "\n"), "\n")
 res <- fread(file.path(out_dir, "lfmm_endpoint_min1.csv"))
 plots_tab <- fread(file.path(out_dir, "lfmm_endpoint_plots_min1.csv"))
 
-# 9 plots, one row each, ending at generations 2, 3 and 5 (three of each)
-stopifnot(nrow(plots_tab) == 9L,
-          identical(sort(unique(plots_tab$endpoint_gen)), c(2L, 3L, 5L)),
-          table(plots_tab$endpoint_gen)[["5"]] == 3L)
+# 24 plots, one row each, ending at generations 2, 3, 4 and 5 (six of each)
+stopifnot(nrow(plots_tab) == 24L,
+          identical(sort(unique(plots_tab$endpoint_gen)), c(2L, 3L, 4L, 5L)),
+          all(table(plots_tab$endpoint_gen) == 6L))
 
 # 160 non-SNP records survive the class filter and the MAF filter
 stopifnot(nrow(res) == n_rec - n_snp)
