@@ -47,14 +47,12 @@ s_value <- S$s[1]
 s_pairs <- S$n_pairs[1]
 ts("s = ", signif(s_value, 6), " from ", format(s_pairs, big.mark = ","), " PLINK pairs")
 
-# the biallelic seed-mix table carries no call counts, so n0 falls back to the
-# founder panel size (2 x 231) when the column is absent
-sm_names <- names(fread(seedmix_csv, nrows = 0L))
-sm <- fread(seedmix_csv, select = intersect(c("chrom", "pos", "class", "X0_0_0", "n_called"), sm_names))
-if (!"n_called" %in% names(sm)) {
-  message("seed mix has no n_called column: using n0 = 462 (2 x 231 founders)")
-  sm[, n_called := 462L]
-}
+# Sample sizes follow the G(t) chunks: n is the flowers collected for a pool, and the
+# seed mix (generation 0) is given the fixed first_n = 10000 those chunks pass to
+# grab_sample_sizes(). The biallelic seed-mix table carries no call counts of its own.
+N0_SEEDMIX <- 10000L
+sm <- fread(seedmix_csv, select = c("chrom", "pos", "class", "X0_0_0"))
+sm[, n_called := N0_SEEDMIX]
 keep_rec <- which(sm$class %in% classes)
 if (!length(keep_rec)) stop("no records of class ", paste(classes, collapse = ","))
 p0 <- sm$X0_0_0[keep_rec]
@@ -62,10 +60,9 @@ n0 <- sm$n_called[keep_rec]
 ts("records of class ", paste(classes, collapse = ","), ": ", length(keep_rec))
 
 N <- fread(n_file)
-if (!all(c("pool", "n_chrom") %in% names(N))) {
-  # accept a headerless two-column file rather than dying on it
-  if (ncol(N) == 2L) { setnames(N, c("V1", "V2"), c("pool", "n_chrom")) }
-  else stop("n_file must have pool and n_chrom columns: ", n_file)
+if (!all(c("pool", "n") %in% names(N))) {
+  if (ncol(N) == 2L) setnames(N, names(N), c("pool", "n")) else
+    stop("n_file must have pool and n columns: ", n_file)
 }
 
 # read the header first, then only this site's columns: the trays table is 42 GB
@@ -85,7 +82,7 @@ gen <- as.integer(sub("^[0-9]+_([0-9]+)_.*$", "\\1", pools))
 plot_of <- sub("^[0-9]+_[0-9]+_", "", pools)
 ts("task ", task, " -> site ", this_site, " (", length(sites), " sites, ", length(cols), " pools)")
 
-n_of_pool <- N$n_chrom[match(pools, N$pool)]
+n_of_pool <- N$n[match(pools, N$pool)]
 if (anyNA(n_of_pool)) stop(sum(is.na(n_of_pool)), " pool(s) have no chromosome count in ", n_file)
 
 # ---------------------------------------------------------------------------

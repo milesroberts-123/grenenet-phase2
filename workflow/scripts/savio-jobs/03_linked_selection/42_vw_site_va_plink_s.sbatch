@@ -44,7 +44,10 @@ fi
 # always rebuilt: a cached copy from an earlier version of this script lacked the
 # header and every task failed on it
 NFILE=$TMPDIR/vw_plink_s/pool_n_chrom.csv
-awk -F, 'BEGIN { print "pool,n_chrom" } NR > 1 { print $1 "," 2 * $5 }' "$FLOWERS" > "$NFILE"
+# same convention as the G(t) chunks: n is the number of flowers collected for the
+# pool (grab_sample_sizes(flower_counts, pool, cols, 10000, total_flowers)), summed
+# over rows when a pool appears more than once
+awk -F, 'BEGIN { print "pool,n" } NR > 1 { s[$1] += $5 } END { for (p in s) print p "," s[p] }' "$FLOWERS" > "$NFILE"
 echo "n_chrom file: $(wc -l < "$NFILE") lines (header included)"
 
 Rscript --no-save "$JOBS/42_vw_site_va_plink_s.R" \
