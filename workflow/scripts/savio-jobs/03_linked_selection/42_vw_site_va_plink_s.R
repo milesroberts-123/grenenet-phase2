@@ -61,8 +61,12 @@ p0 <- sm$X0_0_0[keep_rec]
 n0 <- sm$n_called[keep_rec]
 ts("records of class ", paste(classes, collapse = ","), ": ", length(keep_rec))
 
-N <- fread(n_file)                      # pool, n_chrom
-stopifnot(all(c("pool", "n_chrom") %in% names(N)))
+N <- fread(n_file)
+if (!all(c("pool", "n_chrom") %in% names(N))) {
+  # accept a headerless two-column file rather than dying on it
+  if (ncol(N) == 2L) { setnames(N, c("V1", "V2"), c("pool", "n_chrom")) }
+  else stop("n_file must have pool and n_chrom columns: ", n_file)
+}
 
 # read the header first, then only this site's columns: the trays table is 42 GB
 # and holds all 893 pools, so loading it whole cannot fit and is not needed

@@ -41,11 +41,11 @@ if [[ -z "${SCSV:-}" || ! -s "$SCSV" ]]; then
 fi
 
 # chromosomes sampled per pool = 2 x flowers collected
+# always rebuilt: a cached copy from an earlier version of this script lacked the
+# header and every task failed on it
 NFILE=$TMPDIR/vw_plink_s/pool_n_chrom.csv
-if [[ ! -s "$NFILE" ]]; then
-  awk -F, 'BEGIN { print "pool,n_chrom" } NR > 1 { print $1 "," 2 * $5 }' "$FLOWERS" > "$NFILE"
-  echo "n_chrom file: $(wc -l < "$NFILE") pools"
-fi
+awk -F, 'BEGIN { print "pool,n_chrom" } NR > 1 { print $1 "," 2 * $5 }' "$FLOWERS" > "$NFILE"
+echo "n_chrom file: $(wc -l < "$NFILE") lines (header included)"
 
 Rscript --no-save "$JOBS/42_vw_site_va_plink_s.R" \
   "$TRAYS" "$SEEDMIX" "$NFILE" "$SCSV" "$SLURM_ARRAY_TASK_ID" "$OUT" onen snp
