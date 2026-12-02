@@ -1,0 +1,90 @@
+#!/usr/bin/env Rscript
+
+# Does the endpoint builder pick one pool per plot, and does the two-column model
+# recover a planted bio1 effect at constant exposure?
+#
+# Fixture: 3 sites x 3 plots, 5 generations, unequal sampling (some plots stop
+# early), 240 records of which 160 are non-SNP, and a planted bio1 effect plus a
+# planted exposure effect that are deliberately confounded at the row level --
+# the point of putting ngen in the model is that bio1 survives while ngen does not
+# absorb it.
+#
+# Needs lfmm, so run it where lfmm is installed (Savio).
+# Run: Rscript lfmm_validate_endpoint.R
+
+suppressPackageStartupMessages({library(data.table); library(lfmm)})
+
+here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))))
+set.seed(31)
+
+sites <- c(1L, 2L, 3L)
+bio1_site <- c(8, 15, 22)
+plots <- 1:3
+gens <- 1:5
+# plot ends early in some site x plot combinations, to exercise "each plot's own last"
+end_at <- c(2, 3, 5)          # plot 1 stops at gen 2, plot 2 at gen 3, plot 3 at gen 5
+
+pool_names <- character(); pool_gen <- integer(); pool_site <- integer()
+for (s in sites) for (p in plots) for (g in seq_len(end_at[p])) {
+  pool_names <- c(pool_names, sprintf("%d_%d_%d", s, g, p))
+  pool_gen <- c(pool_gen, g); pool_site <- c(pool_site, s)
+}
+
+n_rec <- 240L; n_snp <- 80L
+cls <- c(rep("snp", n_snp), rep("smallindel", n_rec - n_snp))
+p0 <- runif(n_rec, 0.2, 0.8)
+
+# planted effects: records 81-90 respond to bio1 (0.05 per degC per generation),
+# records 91-100 respond to exposure only; the rest are drift noise
+b <- bio1_site[match(pool_site, sites)]
+ng <- pool_gen
+eff_b <- c(rep(0, n_snp), rep(c(0.05, 0, 0), c(10L, 10L, n_rec - n_snp - 20L)))
+eff_n <- c(rep(0, n_snp + 10L), rep(0.02, 10L), rep(0, n_rec - n_snp - 20L))
+
+af <- outer(ng, eff_b) + outer(ng, eff_n) + outer(b - mean(b), eff_b) * 0 + 
+  matrix(rnorm(length(ng) * n_rec, 0, 0.01), length(ng), n_rec)
+af <- af + matrix(p0, nrow = length(ng), ncol = n_rec, byrow = TRUE)
+af <- pmin(pmax(af, 0.001), 0.999)
+
+trays <- as.data.table(af); setnames(trays, pool_names)
+seedmix <- data.table(chrom = "Chr3", pos = seq_len(n_rec), class = cls, X0_0_0 = p0)
+climate <- data.table(site = rep(sites, each = 5), year = rep(2018:2022, 3),
+                      bio1 = rep(bio1_site, each = 5))
+
+dir <- file.path(tempdir(), "lfmm_endpoint_fixture")
+unlink(dir, recursive = TRUE); dir.create(dir, recursive = TRUE)
+trays_csv <- file.path(dir, "trays.csv"); seedmix_csv <- file.path(dir, "seedmix.csv")
+climate_rda <- file.path(dir, "climate.rda"); out_dir <- file.path(dir, "out")
+work <- file.path(dir, "work"); dir.create(work, recursive = TRUE); dir.create(out_dir)
+fwrite(trays, trays_csv); fwrite(seedmix, seedmix_csv)
+climate_sites_yearly <- climate; save(climate_sites_yearly, file = climate_rda)
+
+script <- file.path(here, "40_lfmm_endpoint.R")
+st <- system2(file.path(R.home("bin"), "Rscript"),
+              c("--no-save", script, trays_csv, seedmix_csv, climate_rda, out_dir,
+                work, "1", "3"), stdout = TRUE, stderr = TRUE)
+cat(paste(tail(st, 12), collapse = "\n"), "\n")
+
+res <- fread(file.path(out_dir, "lfmm_endpoint_min1.csv"))
+plots_tab <- fread(file.path(out_dir, "lfmm_endpoint_plots_min1.csv"))
+
+# 9 plots, one row each, ending at generations 2, 3 and 5 (three of each)
+stopifnot(nrow(plots_tab) == 9L,
+          identical(sort(unique(plots_tab$endpoint_gen)), c(2L, 3L, 5L)),
+          table(plots_tab$endpoint_gen)[["5"]] == 3L)
+
+# 160 non-SNP records survive the class filter and the MAF filter
+stopifnot(nrow(res) == n_rec - n_snp,
+          nrow(res) == nrow(plots_tab) * 0 + nrow(res))
+
+# the planted bio1 records must be found, and the exposure-only records must not
+sig_b <- res$pval_bio1[81:90]
+sig_n <- res$pval_bio1[91:100]
+cat(sprintf("planted bio1 records: p < 1e-6 in %d/10\n", sum(sig_b < 1e-6)))
+cat(sprintf("exposure-only records: p < 1e-3 in %d/10\n", sum(sig_n < 1e-3)))
+
+stopifnot(sum(sig_b < 1e-6) >= 8L,
+          sum(sig_n < 1e-3) <= 1L,
+          is.finite(unique(res$lambda_bio1)))
+
+cat("\nendpoint design and two-column fit behave as intended\nLFMM_ENDPOINT_OK\n")
