@@ -27,7 +27,9 @@ p1 <- p0 + rnorm(n_loci, 0, 0.02)
 p1 <- pmin(pmax(p1, 0.01), 0.99)
 pbar1 <- matrix(rep(p0, each = nrep), nrep, n_loci)          # base = generation 0
 pbar2 <- matrix(rbinom(nrep * n_loci, 200, rep(p1, each = nrep)) / 200, nrep, n_loci)
-pbar0 <- matrix(p0, 1, n_loci)
+# pbar0 must be a plain vector: fit.model does Selec %*% pmq, and a 1 x n
+# matrix makes that non-conformable
+pbar0 <- p0
 
 nR <- form_nR(SNPs = SNPs, RecombRate = 8.06452e-10, HapLength = 1, AtleastOneRecomb = FALSE)
 cat("nR: dim", dim(nR), " range", round(range(nR), 3), "\n")
