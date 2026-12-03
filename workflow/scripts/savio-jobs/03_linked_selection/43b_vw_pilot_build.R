@@ -54,6 +54,7 @@ chrom <- chrom_rec[complete]; pos <- pos_rec[complete]
 
 # --- seed mix at the same loci ------------------------------------------------
 sm <- fread(seedmix_csv, select = c("chrom", "pos", "class", "X0_0_0"))
+sm[, chrom := sub("^Chr", "", chrom)]     # catalogue Chr1.. vs VCF 1..
 sm_key <- paste(sm$chrom, sm$pos)
 idx <- match(paste(chrom, pos), sm_key)
 p0 <- sm$X0_0_0[idx]

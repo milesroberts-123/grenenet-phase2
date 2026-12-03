@@ -18,6 +18,9 @@ suppressPackageStartupMessages(library(data.table))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 sm <- fread(seedmix_csv, select = c("chrom", "pos", "class", "X0_0_0"))
+# the catalogue names chromosomes Chr1..Chr5, the founder VCF names them 1..5; keys
+# are written in the VCF's form or nothing ever matches
+sm[, chrom := sub("^Chr", "", chrom)]
 snp <- sm[class == "snp" & is.finite(X0_0_0) & X0_0_0 > 0 & X0_0_0 < 1]
 set.seed(seed)
 cand <- snp[sample.int(nrow(snp), min(n_cand, nrow(snp)))]
