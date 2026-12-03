@@ -33,36 +33,16 @@ nR <- form_nR(SNPs = SNPs, RecombRate = 8.06452e-10, HapLength = 1, AtleastOneRe
 cat("nR: dim", dim(nR), " range", round(range(nR), 3), "\n")
 Ne <- 50
 
-attempt <- function(label, args) {
-  cat("\n===", label, "\n")
-  res <- tryCatch(do.call(Vw_model, args), error = function(e) conditionMessage(e))
-  if (is.character(res)) { cat("FAILED:", res, "\n"); return(invisible(NULL)) }
-  cat("returned:", paste(names(res), collapse = ", "), "\n")
-  str(res, max.level = 1)
-  invisible(res)
-}
+cat("\ndims: c_genome", dim(c_genome), " pbar0", dim(pbar0), " pbar1", dim(pbar1),
+    " pbar2", dim(pbar2), " nR", dim(nR), " Ne", Ne, "\n")
 
-# L and Ltilde have no defaults: passing NULL explicitly triggers the internal
-# branch that builds them from c_genome (an omitted argument is an error).
-base_args <- list(
+options(error = function() { traceback(25); q("no", 1, FALSE) })
+res <- Vw_model(
   c_genome = c_genome, nR = nR, pbar0 = pbar0, pbar1 = pbar1, ngen1 = 0,
-  pbar2 = pbar2, ngen2 = 1, nind = nind, proj = "BLoM", Vs = "LoNL",
-  L = NULL, Ltilde = NULL, svdL = NULL,
-  NE = Ne, Ne = Ne, verbose = TRUE
+  pbar2 = pbar2, ngen2 = 1, nind = nind, proj = "BLoM", LDalpha = FALSE,
+  pa = 1, palpha = NA, balpha = c(NA, NA), Vs = "LoNL",
+  L = NULL, Ltilde = NULL, svdL = NULL, NE = Ne, Ne = Ne, verbose = TRUE
 )
-
-# 1. diagonal effect covariance, no alpha model supplied
-r1 <- attempt("LDalpha = FALSE, palpha = NA, balpha = c(NA, NA)",
-              c(base_args, list(LDalpha = FALSE, pa = 1, palpha = NA, balpha = c(NA, NA))))
-
-# 2. same, with an explicit exponent
-if (is.null(r1)) {
-  r2 <- attempt("LDalpha = FALSE, palpha = 0",
-                c(base_args, list(LDalpha = FALSE, pa = 1, palpha = 0, balpha = c(NA, NA))))
-}
-
-# 3. LD-aware covariance over a small panel (n x n is fine at 200 loci)
-r3 <- attempt("LDalpha = TRUE, palpha = 0",
-              c(base_args, list(LDalpha = TRUE, pa = 1, palpha = 0, balpha = c(NA, NA))))
-
+cat("\nreturned:", paste(names(res), collapse = ", "), "\n")
+str(res, max.level = 1)
 cat("\nVW_SMOKE_DONE\n")
