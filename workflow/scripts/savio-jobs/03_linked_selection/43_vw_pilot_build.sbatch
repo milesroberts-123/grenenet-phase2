@@ -1,13 +1,13 @@
 #!/bin/bash
 #SBATCH --job-name=43_vw_pilot_build
 #SBATCH --partition=savio4_htc
-#SBATCH --qos=savio_lowprio
+#SBATCH --qos=moilab_htc4_normal
 #SBATCH --account=co_moilab
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=32G
 #SBATCH --time=04:00:00
-#SBATCH --output=logs/43_vw_pilot_build_%j.out
-#SBATCH --error=logs/43_vw_pilot_build_%j.err
+#SBATCH --output=/global/scratch/users/milesroberts/moi_lab_projects/grenenet-phase2/workflow/scripts/savio-jobs/03_linked_selection/logs/43_vw_pilot_build_%j.out
+#SBATCH --error=/global/scratch/users/milesroberts/moi_lab_projects/grenenet-phase2/workflow/scripts/savio-jobs/03_linked_selection/logs/43_vw_pilot_build_%j.err
 #SBATCH --chdir=/global/scratch/users/milesroberts/moi_lab_projects/grenenet-phase2/resources
 
 # Build the input bundle for the Vw pilot: 10k SNPs, founder haplotype dosages,
