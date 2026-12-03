@@ -77,3 +77,36 @@ cat("second run (same script, same inputs) reproduces the value:",
     isTRUE(all.equal(res$Va[1], fread(file.path(dir, "out_nocorr", "vw_plinks_site01.csv"))$Va[1])),
     "\n")
 cat("\nVa recovered on the planted scale\nPLINK_S_OK\n")
+
+# ---------------------------------------------------------------------------
+# second scenario: two generations, one pool with a single flower
+#   exercises the gen t -> t+1 branch, where the base correction divides by
+#   (n - 1). A pool with n = 1 must be dropped, not turned into Inf, and the run
+#   must still write both windows.
+# ---------------------------------------------------------------------------
+dir2 <- file.path(tempdir(), paste0("vw2_", Sys.getpid()))
+dir.create(dir2, showWarnings = FALSE, recursive = TRUE)
+pools1 <- paste0("1_1_", 1:3)
+pools2 <- paste0("1_2_", 1:3)
+p1 <- matrix(rbinom(n_loci * 3, 200, rep(p0_true, 3)), n_loci, 3)
+p2 <- pmin(pmax(p1 + matrix(rnorm(n_loci * 3, 0, 0.05), n_loci, 3), 0.001), 0.999)
+p2 <- matrix(rbinom(n_loci * 3, 200, as.vector(p2)) / 200, n_loci, 3)
+trays2 <- as.data.table(cbind(p1, p2)); setnames(trays2, c(pools1, pools2))
+n2 <- data.table(pool = c(pools1, pools2), n = c(200, 200, 1, 200, 200, 200))
+sm2 <- data.table(chrom = "Chr3", pos = seq_len(n_loci), class = "snp", X0_0_0 = p0)
+fwrite(trays2, file.path(dir2, "trays.csv"))
+fwrite(sm2, file.path(dir2, "seedmix.csv")); fwrite(n2, file.path(dir2, "n.csv"))
+fwrite(data.table(source = "plink_vcor", s = s_true, n_pairs = 1e9, n_malformed = 0,
+                  chromosomes = "3"), file.path(dir2, "s.csv"))
+out2 <- file.path(dir2, "out"); dir.create(out2, showWarnings = FALSE)
+st <- system2(file.path(R.home("bin"), "Rscript"), c("--no-save", script, file.path(dir2, "trays.csv"),
+                           file.path(dir2, "seedmix.csv"), file.path(dir2, "n.csv"),
+                           file.path(dir2, "s.csv"), "0", out2, "both", "snp"),
+              stdout = TRUE, stderr = TRUE)
+if (!is.null(attr(st, "status"))) { cat(paste(tail(st, 12), collapse = "\n"), "\n"); stop("two-generation run failed") }
+res2 <- fread(file.path(out2, "vw_plinks_site01.csv"))
+print(res2[, .(window, n_plots, n_loci)])
+stopifnot("gen1_to_gen2" %in% res2$window)
+stopifnot(res2[window == "gen1_to_gen2", n_plots] == 2L)
+cat("\nTwo-generation run with a single-flower pool: both windows written, n = 1 plot dropped\n")
+cat("PLINK_S_TWO_GEN_OK\n")

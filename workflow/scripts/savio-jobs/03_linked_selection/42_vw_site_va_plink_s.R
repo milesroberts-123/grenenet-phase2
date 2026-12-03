@@ -112,9 +112,16 @@ for (w in seq_len(nrow(win))) {
 
   if (tt == 0L) {
     M2 <- S0[, sel, drop = FALSE]
-    base <- matrix(p0, nrow = nrow(S0), ncol = length(sel))
-    n_base <- n0
+    n_gen_pl <- n_of_pool[sel]
+    keep_g <- n_gen_pl > 1L
+    if (any(!keep_g)) {
+      ts("drop ", sum(!keep_g), " plot(s) with n <= 1 at generation ", tau)
+      if (sum(keep_g) < 2L) { ts("skip ", win$window[w], ": <2 usable plots"); next }
+      M2 <- M2[, keep_g, drop = FALSE]; n_gen_pl <- n_gen_pl[keep_g]
+    }
+    base <- matrix(p0, nrow = nrow(S0), ncol = ncol(M2))
     v_base <- mean(p0 * (1 - p0) / (n0 - 1), na.rm = TRUE)
+    .n_gen <- n_gen_pl
   } else {
     sel0 <- which(gen == tt)
     common <- intersect(plot_of[sel0], plot_of[sel])
@@ -122,12 +129,25 @@ for (w in seq_len(nrow(win))) {
     i2 <- sel[match(common, plot_of[sel])]
     i1 <- sel0[match(common, plot_of[sel0])]
     M2 <- S0[, i2, drop = FALSE]; M1 <- S0[, i1, drop = FALSE]
+    n_base_pl <- n_of_pool[i1]     # per plot, aligned with common
+    n_gen_pl  <- n_of_pool[i2]
     ok <- rowSums(is.na(M1)) == 0L & rowSums(is.na(M2)) == 0L
     M2 <- M2[ok, , drop = FALSE]; M1 <- M1[ok, , drop = FALSE]
+    # a pool with a single flower cannot carry a variance correction -- it yields a
+    # zero or negative denominator, i.e. Inf and a dead lm() -- so drop such plots
+    keep_b <- n_base_pl > 1L
+    if (any(!keep_b)) {
+      ts("drop ", sum(!keep_b), " plot(s) with n <= 1 in the base generation")
+      if (sum(keep_b) < 2L) { ts("skip ", win$window[w], ": <2 usable base plots"); next }
+      M2 <- M2[, keep_b, drop = FALSE]; M1 <- M1[, keep_b, drop = FALSE]
+      n_base_pl <- n_base_pl[keep_b]; n_gen_pl <- n_gen_pl[keep_b]
+    }
     if (nrow(M2) < 100L) { ts("skip ", win$window[w], ": <100 complete loci"); next }
     base <- M1
-    n_base <- n_of_pool[i1]
-    v_base <- mean(rowMeans(M1 * (1 - M1)) / (n_base - 1), na.rm = TRUE)
+    # rowMeans() returns one value per locus and n_base one per plot: dividing one by
+    # the other recycles. Sweep the divisor across the plot columns instead.
+    v_base <- mean(sweep(M1 * (1 - M1), 2L, n_base_pl - 1, "/"), na.rm = TRUE)
+    .n_gen <- n_gen_pl
   }
 
   ok <- rowSums(is.na(M2)) == 0L & rowSums(is.na(base)) == 0L
@@ -139,8 +159,10 @@ for (w in seq_len(nrow(win))) {
   C <- crossprod(dp_c) / nrow(dp)              # plots x plots, covariance over loci
 
   # sampling correction: shared base on every entry, generation-specific on the diagonal
+  n_gen_use <- .n_gen
+  if (any(n_gen_use <= 1L)) stop("generation pool with n <= 1 survived filtering")
   v_gen <- vapply(seq_len(ncol(M2)), function(i) {
-    mean(M2[, i] * (1 - M2[, i]) / (n_of_pool[sel][i] - 1), na.rm = TRUE)
+    mean(M2[, i] * (1 - M2[, i]) / (n_gen_use[i] - 1), na.rm = TRUE)
   }, numeric(1))
   C <- C - v_base
   diag(C) <- diag(C) - v_gen
