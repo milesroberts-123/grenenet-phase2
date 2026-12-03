@@ -73,8 +73,8 @@ first_gen <- min(gen_all[site_all == this_site])
 cols <- which(site_all == this_site & gen_all == first_gen)
 if (!length(cols)) stop("no pools for site ", this_site)
 D <- fread(trays_csv, select = cols, colClasses = "double")
-pbar1 <- t(as.matrix(D[idx, ]))
-colnames(pbar1) <- hdr[cols]
+pbar1 <- t(as.matrix(D[idx, ]))          # pools x loci
+rownames(pbar1) <- hdr[cols]             # pool ids label the rows, not the columns
 cat("pools for site", this_site, "at generation", first_gen, ":", ncol(pbar1), "\n")
 
 # subsample to the planned panel size, seeded, so the dense LD matrices stay inside
