@@ -25,9 +25,10 @@ suppressPackageStartupMessages(library(data.table))
 g <- fread(geno_tsv, header = FALSE, sep = "\t")
 chrom_rec <- g[[1L]]; pos_rec <- as.integer(g[[2L]])
 gt <- as.matrix(g[, 3:ncol(g)]); rm(g); invisible(gc())
-samples <- ncol(gt)
-if (samples %% 2L != 0L) stop("odd number of haplotypes: ", samples)
-nind <- samples / 2L
+# one VCF column is one individual with a phased diploid call ("0|1"), so the
+# number of columns is nind and each contributes two haplotypes
+nind <- ncol(gt)
+samples <- nind
 cat("records:", nrow(gt), " samples:", samples, " (nind =", nind, ")\n")
 
 hap_a <- matrix(NA_integer_, nrow(gt), samples)
@@ -42,6 +43,7 @@ for (j in seq_len(samples)) {
 }
 rm(gt); invisible(gc())
 complete <- rowSums(is.na(hap_a)) == 0L & rowSums(is.na(hap_b)) == 0L
+stopifnot(nind > 1L)
 cat("records with complete phased genotypes:", sum(complete), "\n")
 
 c_genome <- matrix(NA_integer_, nrow = 2L * nind, ncol = sum(complete))
@@ -74,6 +76,17 @@ D <- fread(trays_csv, select = cols, colClasses = "double")
 pbar1 <- t(as.matrix(D[idx, ]))
 colnames(pbar1) <- hdr[cols]
 cat("pools for site", this_site, "at generation", first_gen, ":", ncol(pbar1), "\n")
+
+# subsample to the planned panel size, seeded, so the dense LD matrices stay inside
+# the fit job's memory budget
+if (length(p0) > n_panel) {
+  set.seed(seed)
+  take <- sort(sample.int(length(p0), n_panel))
+  c_genome <- c_genome[, take, drop = FALSE]
+  p0 <- p0[take]; pbar1 <- pbar1[, take, drop = FALSE]
+  chrom <- chrom[take]; pos <- pos[take]
+  cat("subsampled to", n_panel, "loci\n")
+}
 
 stopifnot(nrow(c_genome) == 2L * nind, ncol(c_genome) == length(p0),
           ncol(pbar1) == length(p0))

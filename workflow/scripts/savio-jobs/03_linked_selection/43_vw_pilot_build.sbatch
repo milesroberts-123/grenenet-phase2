@@ -44,7 +44,8 @@ wc -l "$OUT/panel_genotypes.tsv"
 
 echo "== building the bundle"; date '+%F %T'
 Rscript --no-save "$JOBS/43b_vw_pilot_build.R" \
-  "$OUT/panel_genotypes.tsv" "$SEEDMIX" "$TRAYS" "$SITE" "$OUT/vw_pilot_site${SITE}.rds"
+  "$OUT/panel_genotypes.tsv" "$SEEDMIX" "$TRAYS" "$SITE" "$OUT/vw_pilot_site${SITE}.rds" \
+  "$N_PANEL" "$SEED"
 
 echo "== done"; date '+%F %T'
 ls -lh "$OUT"
