@@ -18,6 +18,8 @@ seedmix_csv <- args[2]
 trays_csv   <- args[3]
 this_site   <- as.integer(args[4])
 out_rds     <- args[5]
+n_panel     <- as.integer(args[6])
+seed        <- as.integer(args[7])
 
 suppressPackageStartupMessages(library(data.table))
 
