@@ -17,7 +17,7 @@ set -euo pipefail
 export TMPDIR=/global/scratch/users/milesroberts/tmp
 mkdir -p "$TMPDIR"
 module load r
-module load bcftools
+module load bio/bcftools/1.16-gcc-11.4.0
 
 ROOT=/global/scratch/users/milesroberts/moi_lab_projects/grenenet-phase2
 JOBS=$ROOT/workflow/scripts/savio-jobs/03_linked_selection
