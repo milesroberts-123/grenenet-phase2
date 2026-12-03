@@ -42,9 +42,12 @@ attempt <- function(label, args) {
   invisible(res)
 }
 
+# L and Ltilde have no defaults: passing NULL explicitly triggers the internal
+# branch that builds them from c_genome (an omitted argument is an error).
 base_args <- list(
   c_genome = c_genome, nR = nR, pbar0 = pbar0, pbar1 = pbar1, ngen1 = 0,
   pbar2 = pbar2, ngen2 = 1, nind = nind, proj = "BLoM", Vs = "LoNL",
+  L = NULL, Ltilde = NULL, svdL = NULL,
   NE = Ne, Ne = Ne, verbose = TRUE
 )
 
