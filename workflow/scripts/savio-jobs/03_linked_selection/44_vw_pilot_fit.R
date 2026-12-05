@@ -33,7 +33,7 @@ stopifnot(length(pbar0) == n_loci, ncol(pbar1) == n_loci)
 # frequency makes est_Va_bc fail with "missing value where TRUE/FALSE needed". Vw_model
 # survives NAs only because it silently zeroes those cells; restrict both estimators to
 # loci observed in every pool so they are computed on the same, fully observed set.
-keep_locus <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & rowSums(is.na(pbar1)) == 0L
+keep_locus <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & colSums(is.na(pbar1)) == 0L
 if (any(!keep_locus)) {
   cat("dropping", sum(!keep_locus), "loci with a missing pool frequency or boundary p0\n")
   c_genome <- c_genome[, keep_locus, drop = FALSE]

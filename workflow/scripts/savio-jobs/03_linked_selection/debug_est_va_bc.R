@@ -10,7 +10,7 @@ b <- readRDS(args[1])
 c_genome <- b$c_genome; pbar0 <- b$pbar0; pbar1 <- b$pbar1
 chrom <- b$chrom; pos <- b$pos; nind <- b$nind; gen <- b$generation
 
-keep <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & rowSums(is.na(pbar1)) == 0L
+keep <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & colSums(is.na(pbar1)) == 0L
 c_genome <- c_genome[, keep, drop = FALSE]; pbar0 <- pbar0[keep]
 pbar1 <- pbar1[, keep, drop = FALSE]; chrom <- chrom[keep]; pos <- pos[keep]
 n_loci <- ncol(c_genome); nrep <- nrow(pbar1)
