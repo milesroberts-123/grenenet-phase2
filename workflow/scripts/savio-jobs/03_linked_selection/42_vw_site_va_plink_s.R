@@ -106,6 +106,10 @@ ts("records kept for the fit: ", nrow(S0))
 
 res <- list()
 for (w in seq_len(nrow(win))) {
+  # a site is several windows and each is written only at the end, so an error in one
+  # window used to throw away the ones that had already succeeded (site 9 lost a valid
+  # base_to_first row this way). Record the failure and carry on.
+  tryCatch({
   tau <- win$tau[w]; tt <- win$t0[w]
   sel <- which(gen == tau)
   if (length(sel) < 2L) { ts("skip ", win$window[w], ": <2 pools at generation ", tau); next }
@@ -135,9 +139,11 @@ for (w in seq_len(nrow(win))) {
     M2 <- M2[ok, , drop = FALSE]; M1 <- M1[ok, , drop = FALSE]
     # a pool with a single flower cannot carry a variance correction -- it yields a
     # zero or negative denominator, i.e. Inf and a dead lm() -- so drop such plots
-    keep_b <- n_base_pl > 1L
+    # a pool with n <= 1 at EITHER endpoint cannot carry a variance term, so the
+    # plot is dropped on the pair, not on one side of it
+    keep_b <- n_base_pl > 1L & n_gen_pl > 1L
     if (any(!keep_b)) {
-      ts("drop ", sum(!keep_b), " plot(s) with n <= 1 in the base generation")
+      ts("drop ", sum(!keep_b), " plot(s) with n <= 1 at either endpoint")
       if (sum(keep_b) < 2L) { ts("skip ", win$window[w], ": <2 usable base plots"); next }
       M2 <- M2[, keep_b, drop = FALSE]; M1 <- M1[, keep_b, drop = FALSE]
       n_base_pl <- n_base_pl[keep_b]; n_gen_pl <- n_gen_pl[keep_b]
@@ -160,7 +166,7 @@ for (w in seq_len(nrow(win))) {
 
   # sampling correction: shared base on every entry, generation-specific on the diagonal
   n_gen_use <- .n_gen
-  if (any(n_gen_use <= 1L)) stop("generation pool with n <= 1 survived filtering")
+  if (any(n_gen_use <= 1L)) stop("pool with n <= 1 survived the pair-wise filter")
   v_gen <- vapply(seq_len(ncol(M2)), function(i) {
     mean(M2[, i] * (1 - M2[, i]) / (n_gen_use[i] - 1), na.rm = TRUE)
   }, numeric(1))
@@ -181,11 +187,22 @@ for (w in seq_len(nrow(win))) {
     n_plots = ncol(C), n_loci = nrow(M2),
     s = s_value, s_source = "plink", s_pairs = s_pairs,
     v_base = v_base, d_base = d0,
-    Va = unname(coef(fit)["a"]), Ne = 0.5 / unname(coef(fit)["b"])
+    Va = unname(coef(fit)["a"]), Ne = 0.5 / unname(coef(fit)["b"]), error = ""
   )
   ts("site ", this_site, " ", win$window[w], ": ", ncol(C), " plots, ", nrow(M2),
      " loci, Va = ", signif(unname(coef(fit)["a"]), 4),
      ", Ne = ", signif(0.5 / unname(coef(fit)["b"]), 4))
+  }, error = function(e) {
+    msg <- conditionMessage(e)
+    ts("ERROR in ", win$window[w], ": ", msg)
+    res[[length(res) + 1L]] <<- data.table(
+      site = this_site, window = win$window[w], t0 = win$t0[w], ngen = win$tau[w] - win$t0[w],
+      n_plots = NA_integer_, n_loci = NA_integer_,
+      s = s_value, s_source = "plink", s_pairs = s_pairs,
+      v_base = NA_real_, d_base = NA_real_, Va = NA_real_, Ne = NA_real_,
+      error = msg
+    )
+  })
 }
 
 if (!length(res)) stop("site ", this_site, ": nothing to write")
