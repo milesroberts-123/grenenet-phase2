@@ -9652,7 +9652,7 @@ vw_ne_find_dir <- function(pattern) {
   # ../results/by-date/<date>/; search both, then the Savio download
   cand <- c(list.dirs("../results/by-date", recursive = FALSE),
             list.dirs("../results", recursive = FALSE),
-            Sys.glob(path.expand("~/savio-results/*/gn/*")))
+            Sys.glob(path.expand("~/savio-results/*/gn")))   # dirs, not the files' parent glob
   cand <- cand[vapply(cand, function(d) length(list.files(d, pattern = pattern)) > 0, logical(1))]
   if (length(cand)) {
     dates <- suppressWarnings(as.Date(basename(cand)))
@@ -9894,7 +9894,7 @@ lfmm_ep_dir <- local({
   # and the saved copies sit under the Savio download, so search all three
   cand <- c(list.dirs("../results/by-date", recursive = FALSE),
             list.dirs("../results", recursive = FALSE),
-            Sys.glob(path.expand("~/savio-results/*/gn/*")))
+            Sys.glob(path.expand("~/savio-results/*/gn")))   # dirs, not the files' parent glob
   cand <- cand[file.exists(file.path(cand, "lfmm_endpoint_min1.csv"))]
   if (!length(cand)) NA_character_ else cand[which.max(as.Date(basename(cand)))]
 })
