@@ -29,6 +29,20 @@ n_loci <- ncol(c_genome); nrep <- nrow(pbar1)
 cat("site", site, "gen", gen, ":", n_loci, "loci,", nrep, "pools, nind", nind, "\n")
 stopifnot(length(pbar0) == n_loci, ncol(pbar1) == n_loci)
 
+# Vw::Q() tests any(pbar == 0) | any(pbar == 1) without na.rm, so a single missing pool
+# frequency makes est_Va_bc fail with "missing value where TRUE/FALSE needed". Vw_model
+# survives NAs only because it silently zeroes those cells; restrict both estimators to
+# loci observed in every pool so they are computed on the same, fully observed set.
+keep_locus <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & rowSums(is.na(pbar1)) == 0L
+if (any(!keep_locus)) {
+  cat("dropping", sum(!keep_locus), "loci with a missing pool frequency or boundary p0\n")
+  c_genome <- c_genome[, keep_locus, drop = FALSE]
+  pbar0 <- pbar0[keep_locus]; pbar1 <- pbar1[, keep_locus, drop = FALSE]
+  chrom <- chrom[keep_locus]; pos <- pos[keep_locus]
+  n_loci <- ncol(c_genome)
+}
+cat("loci used by both estimators:", n_loci, "\n")
+
 # --- nR: probability of no recombination -------------------------------------
 # Haldane within a chromosome; loci on different chromosomes are unlinked (r = 0.5).
 cat("building nR...\n")
