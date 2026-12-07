@@ -29,6 +29,20 @@ n_loci <- ncol(c_genome); nrep <- nrow(pbar1)
 cat("site", site, "gen", gen, ":", n_loci, "loci,", nrep, "pools, nind", nind, "\n")
 stopifnot(length(pbar0) == n_loci, ncol(pbar1) == n_loci)
 
+# Vw::Q() tests any(pbar == 0) | any(pbar == 1) without na.rm, so a single missing pool
+# frequency makes est_Va_bc fail with "missing value where TRUE/FALSE needed". Vw_model
+# survives NAs only because it silently zeroes those cells; restrict both estimators to
+# loci observed in every pool so they are computed on the same, fully observed set.
+keep_locus <- is.finite(pbar0) & pbar0 > 0 & pbar0 < 1 & colSums(is.na(pbar1)) == 0L
+if (any(!keep_locus)) {
+  cat("dropping", sum(!keep_locus), "loci with a missing pool frequency or boundary p0\n")
+  c_genome <- c_genome[, keep_locus, drop = FALSE]
+  pbar0 <- pbar0[keep_locus]; pbar1 <- pbar1[, keep_locus, drop = FALSE]
+  chrom <- chrom[keep_locus]; pos <- pos[keep_locus]
+  n_loci <- ncol(c_genome)
+}
+cat("loci used by both estimators:", n_loci, "\n")
+
 # --- nR: probability of no recombination -------------------------------------
 # Haldane within a chromosome; loci on different chromosomes are unlinked (r = 0.5).
 cat("building nR...\n")
@@ -81,8 +95,10 @@ bc <- tryCatch(
   est_Va_bc(pbar1 = pbar1_vw, pbar2 = pbar2_vw, L = L, nR = nR, ngen = gen),
   error = function(e) conditionMessage(e))
 bc_min <- as.numeric(difftime(Sys.time(), t1, units = "mins"))
-if (is.character(bc)) { cat("est_Va_bc FAILED:", bc, "\n"); va_bc <- NA_real_ } else {
-  va_bc <- as.numeric(bc$Va); cat("Va_bc =", va_bc, "in", round(bc_min, 2), "min\n")
+# est_Va_bc returns vA_BC (the additive variance, named "a") and Ne_BC (named "b")
+if (is.character(bc)) { cat("est_Va_bc FAILED:", bc, "\n"); va_bc <- NA_real_; ne_bc <- NA_real_ } else {
+  va_bc <- as.numeric(bc$vA_BC); ne_bc <- as.numeric(bc$Ne_BC)
+  cat("vA_BC =", va_bc, " Ne_BC =", ne_bc, "in", round(bc_min, 2), "min\n")
 }
 
 pal <- if (is.character(vw)) NA_real_ else as.numeric(vw$palpha)
@@ -91,7 +107,7 @@ sig <- if (is.character(vw)) NA_real_ else as.numeric(vw$sigma2alpha)
 out <- data.table(
   site = site, window = "base_to_first", ngen = gen, n_loci = n_loci, n_pools = nrep,
   nind = nind, Ne = ne, Ne_source = ne_source, recomb = recomb,
-  Vw_est = vw_est, Va_bc = va_bc, ratio = vw_est / va_bc,
+  Vw_est = vw_est, Va_bc = va_bc, Ne_bc = ne_bc, ratio = vw_est / va_bc,
   palpha = pal, sigma2alpha = sig,
   min_vw = round(vw_min, 2), min_bc = round(bc_min, 2),
   error = if (is.character(vw)) vw else if (is.character(bc)) bc else ""
