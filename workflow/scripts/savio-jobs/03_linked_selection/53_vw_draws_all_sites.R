@@ -35,7 +35,11 @@ rm(chk); pos[, rec := .I]
 
 sm <- fread(seedmix, select = c("chrom", "pos", "class", "X0_0_0"))
 sm[, chrom := sub("^Chr", "", chrom)]
-pos[, p0 := sm$X0_0_0[match(paste(chrom, pos, sep = ":"), paste(sm$chrom, sm$pos, sep = ":"))]]
+key_pos <- paste(pos$chrom, pos$pos, sep = ":")
+key_sm  <- paste(sm$chrom, sm$pos, sep = ":")
+pos[, sm_row := match(key_pos, key_sm)]        # catalogue row, for the trays
+pos[, p0 := sm$X0_0_0[sm_row]]                  # seed-mix frequency
+rm(key_pos, key_sm)
 rm(sm)
 
 # --- genotypes, once --------------------------------------------------------
