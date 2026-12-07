@@ -66,7 +66,10 @@ cat("pool matrix:", nrow(P), "loci x", ncol(P), "pools\n")
 
 usable_by_site <- lapply(want, function(cc) {
   idx <- which(is.finite(pos$p0) & pos$p0 > 0 & pos$p0 < 1)
-  idx[colSums(is.na(P[, match(hdr[cc], colnames(P)), drop = FALSE])) == 0L]
+  # P is loci x pools: a locus is usable when it is complete across THIS site's pools,
+  # so the test is over rows, not columns
+  ok <- rowSums(is.na(P[idx, match(hdr[cc], colnames(P)), drop = FALSE])) == 0L
+  idx[ok]
 })
 
 # --- draws ------------------------------------------------------------------
@@ -82,8 +85,13 @@ for (s in sites) {
     idx <- sort(sample(usable, panel))
     c_genome <- G[, idx, drop = FALSE]
     p0 <- pos$p0[idx]; p1 <- P[idx, cc, drop = FALSE]
-    nn <- length(idx); p_chr <- pos$pos[idx]
-    nR <- 1 - 0.5 * (1 - exp(-2 * abs(outer(p_chr, p_chr, "-")) * recomb)); diag(nR) <- 1
+    nn <- length(idx); p_chr <- pos$pos[idx]; chr <- pos$chrom[idx]
+    same_chr <- outer(chr, chr, "==")
+    dist <- abs(outer(p_chr, p_chr, "-"))
+    nR <- matrix(0.5, nn, nn)                      # unlinked across chromosomes
+    nR[same_chr] <- 1 - 0.5 * (1 - exp(-2 * dist[same_chr] * recomb))
+    diag(nR) <- 1
+    rm(dist, same_chr)
     nrep <- ncol(p1); t0 <- Sys.time()
     fit <- tryCatch(
       Vw_model(c_genome = c_genome, nR = nR, pbar0 = p0,
