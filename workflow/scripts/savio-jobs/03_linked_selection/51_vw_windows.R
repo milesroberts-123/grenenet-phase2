@@ -64,7 +64,7 @@ if (!length(cols)) stop("no pools for site ", this_site)
 D <- fread(trays_csv, select = cols, colClasses = "double")
 pbar_all <- t(as.matrix(D[pos$sm_row, ]))
 rm(D); invisible(gc())
-colnames(pbar_all) <- hdr[cols]
+rownames(pbar_all) <- hdr[cols]   # pools x loci: pool ids label the rows
 cat("site", this_site, "generation", first_gen, ":", nrow(pbar_all), "pools x",
     ncol(pbar_all), "loci\n")
 
