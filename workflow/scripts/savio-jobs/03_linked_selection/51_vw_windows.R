@@ -122,10 +122,11 @@ for (w in seq_len(nrow(wins))) {
                            palpha = as.numeric(fit$palpha),
                            sigma2alpha = as.numeric(fit$sigma2alpha),
                            TrV = trv, error = "")
-    cat(sprintf("window %3d %-6s n=%5d  Vw=%.4g  palpha=%+.2f\n",
-                w, wins$chrom[w], nn, as.numeric(fit$Vw_est), as.numeric(fit$palpha)))
+    cat(sprintf("window %3d %-6s n=%5d  Vw=%.4g  TrV=%.4g  aLa=%.3g  palpha=%+.2f\n",
+                w, wins$chrom[w], nn, as.numeric(fit$Vw_est), trv,
+                as.numeric(fit$Vw_est) - trv, as.numeric(fit$palpha)))
   }
-  invalidate(fit); invisible(gc())
+  rm(fit); invisible(gc())
 }
 
 out <- rbindlist(res, fill = TRUE)
