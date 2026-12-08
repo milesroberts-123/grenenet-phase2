@@ -73,8 +73,9 @@ summ <- fread(file.path(out, "lfmm_endpoint_ref_summary.csv"))
 print(summ)
 
 stopifnot(all(summ$n_plots == sum(pools$is_endpoint)))
-stopifnot(all(summ$n_records >= c(142L, 237L)))          # allow a few MAF drops
-stopifnot(all(summ$n_records <= c(150L, 250L)))
+expected_n <- c(nonsnp = 250L, snp = 150L)              # allow a few MAF drops
+stopifnot(all(summ$n_records <= expected_n[summ$class]))
+stopifnot(all(summ$n_records >= 0.95 * expected_n[summ$class]))
 stopifnot(all(is.finite(summ$lambda_gif)))
 
 snp <- fread(file.path(out, "lfmm_endpoint_ref_snp.csv"))
