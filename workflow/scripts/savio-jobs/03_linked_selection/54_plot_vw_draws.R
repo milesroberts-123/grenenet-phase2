@@ -48,9 +48,12 @@ p <- ggplot(m, aes(bio1, mean, colour = bio1)) +
   labs(x = "Mean annual temperature (°C)",
        y = expression(V[w]),
        title = sprintf("n = %d, rho = %.2f, p = %.3f", nrow(m), rho$estimate, rho$p.value)) +
-  theme_minimal(base_size = 16) +
-  theme(text = element_text(colour = "black"),
-        plot.title = element_text(hjust = 0.5, size = 16),
+  # same global theme as the notebook (03_linked_selection.Rmd): 16 pt Helvetica,
+  # all text black, title centred, no minor gridlines
+  theme_minimal() +
+  theme(text = element_text(size = 16, family = "Helvetica", colour = "black"),
+        axis.text = element_text(colour = "black"),
+        plot.title = element_text(hjust = 0.5),
         panel.grid.minor = element_blank())
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
