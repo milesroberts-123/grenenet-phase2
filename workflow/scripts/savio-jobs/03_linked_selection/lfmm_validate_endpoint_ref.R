@@ -53,10 +53,10 @@ trays <- file.path(work, "trays_fixture.csv")
 seed  <- file.path(work, "seedmix_fixture.csv")
 climf <- file.path(work, "climate_fixture.rda")
 
-dt <- data.table(chrom = "1", pos = seq_len(N_REC) * 1000L, class = cls, X0_0_0 = p0)
-dt <- cbind(dt, as.data.table(AF))
-fwrite(dt, trays)
-fwrite(dt[, .(chrom, pos, class, X0_0_0)], seed)
+# the trays file carries pool names only, like the real table; the metadata lives
+# in the seedmix file, which is row-aligned to it
+fwrite(as.data.table(AF), trays)
+fwrite(data.table(chrom = "1", pos = seq_len(N_REC) * 1000L, class = cls, X0_0_0 = p0), seed)
 climate <- data.table(site = sites, bio1 = bio1)
 save(climate, file = climf)
 
