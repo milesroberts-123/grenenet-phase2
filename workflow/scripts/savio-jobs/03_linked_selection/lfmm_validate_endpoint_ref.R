@@ -43,7 +43,9 @@ for (j in seq_len(nrow(pools))) {
   drift <- rnorm(N_REC, 0, 0.05)
   eff <- numeric(N_REC)
   if (pools$is_endpoint[j]) {
-    eff[hit] <- 0.05 * pools$last_gen[j] * (bio1 - mean(bio1))[pools$site[j]]
+    # 0.01 per generation keeps the largest effect (0.01 * 3 * 7 = 0.21) inside
+    # the unit interval, so nothing saturates at the boundaries
+    eff[hit] <- 0.01 * pools$last_gen[j] * (bio1 - mean(bio1))[pools$site[j]]
   }
   AF[, j] <- pmin(pmax(p0 + drift + eff, 0.001), 0.999)
 }
