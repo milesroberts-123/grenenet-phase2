@@ -16,11 +16,11 @@
 
 suppressPackageStartupMessages({library(data.table); library(lfmm)})
 args <- commandArgs(trailingOnly = TRUE)
-work <- args[[1]]; K <- if (length(args) >= 2L) as.integer(args[[2]]) else 4L
+work <- args[[1]]; K <- if (length(args) >= 2L) as.integer(args[[2]]) else 3L
 dir.create(work, showWarnings = FALSE, recursive = TRUE)
 set.seed(7)
 
-N_SITE <- 6L; N_PLOT <- 4L; N_REC <- 400L; GEN_MAX <- 3L
+N_SITE <- 6L; N_PLOT <- 10L; N_REC <- 400L; GEN_MAX <- 3L
 sites <- seq_len(N_SITE)
 bio1 <- seq(8, 22, length.out = N_SITE)
 
@@ -43,7 +43,7 @@ for (j in seq_len(nrow(pools))) {
   drift <- rnorm(N_REC, 0, 0.05)
   eff <- numeric(N_REC)
   if (pools$is_endpoint[j]) {
-    eff[hit] <- 0.02 * pools$last_gen[j] * (bio1 - mean(bio1))[pools$site[j]]
+    eff[hit] <- 0.05 * pools$last_gen[j] * (bio1 - mean(bio1))[pools$site[j]]
   }
   AF[, j] <- pmin(pmax(p0 + drift + eff, 0.001), 0.999)
 }
@@ -80,7 +80,9 @@ stopifnot(all(is.finite(summ$lambda_gif)))
 
 snp <- fread(file.path(out, "lfmm_endpoint_ref_snp.csv"))
 hit_rows <- snp[pos %in% (hit * 1000)]
-cat("planted hits: median p (gif) =", signif(median(hit_rows$pval_gif), 3), "\n")
+cat("planted hits: median p (gif) =", signif(median(hit_rows$pval_gif), 3),
+    "  quantiles:", paste(signif(quantile(hit_rows$pval_gif, c(.1, .5, .9)), 3), collapse = " / "), "\n")
+cat("planted hits: fraction p < 0.05 =", signif(mean(hit_rows$pval_gif < 0.05), 3), "\n")
 stopifnot(median(hit_rows$pval_gif) < 0.05)
 
 non <- fread(file.path(out, "lfmm_endpoint_ref_nonsnp.csv"))
