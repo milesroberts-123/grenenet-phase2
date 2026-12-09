@@ -9879,6 +9879,316 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
+## The Vw mixed model on repeated 10k panels
+
+```{r vw_draws_data}
+# 53_vw_draws_all_sites.R fits the Vw mixed model on five independent random
+# 10,000-locus panels per site, so the panel-to-panel variation of the estimator
+# is measured rather than assumed. One row per (site, draw).
+#
+# Finding the table: the job writes ../results/<date>/vw_draws/vw_draws.csv, the
+# downloaded copy sits at ~/savio-results/. Search newest first so a run that
+# straddled midnight is still picked up.
+dir.create(file.path("..", "results", "by-date", today), recursive = TRUE, showWarnings = FALSE)
+
+vw_draws_file <- local({
+  cand <- c(list.files(file.path("..", "results"), pattern = "^vw_draws\\.csv$",
+                       recursive = TRUE, full.names = TRUE),
+            path.expand("~/savio-results/vw_draws.csv"))
+  cand <- cand[file.exists(cand)]
+  if (!length(cand)) NA_character_ else cand[which.max(file.mtime(cand))]
+})
+stopifnot(!is.na(vw_draws_file))
+print(vw_draws_file)
+
+vw_draws <- fread(vw_draws_file)[is.finite(Vw_est)]
+
+vw_draws_site <- vw_draws[, .(n_draws = .N,
+                              Vw = mean(Vw_est),
+                              sd = sd(Vw_est),
+                              cv = sd(Vw_est) / abs(mean(Vw_est)),
+                              se = sd(Vw_est) / sqrt(.N),
+                              palpha = mean(palpha)),
+                          by = site]
+vw_draws_site <- merge(vw_draws_site,
+                       worldclim_sitesdata %>%
+                         dplyr::transmute(site = as.integer(site), bio1 = as.numeric(bio1)),
+                       by = "site", all.x = TRUE)
+setorder(vw_draws_site, Vw)
+vw_draws_site[, resolved := abs(Vw) > 2 * se]
+
+cat(sprintf("%d sites, %d draws each (median)\n",
+            nrow(vw_draws_site), median(vw_draws_site$n_draws)))
+cat(sprintf("between-panel CV: median %.3f  IQR %.3f-%.3f\n",
+            median(vw_draws_site$cv, na.rm = TRUE),
+            quantile(vw_draws_site$cv, 0.25, na.rm = TRUE),
+            quantile(vw_draws_site$cv, 0.75, na.rm = TRUE)))
+cat(sprintf("site means: %.3f to %.3f; %d of %d resolved from zero\n",
+            min(vw_draws_site$Vw), max(vw_draws_site$Vw),
+            sum(vw_draws_site$resolved), nrow(vw_draws_site)))
+print(as.data.frame(vw_draws_site[, .(site, n_draws, Vw, cv, resolved)]))
+```
+
+```{r vw_draws_variability}
+# Five panels per site, ordered by the site mean. The vertical spread is the
+# estimator's own noise on a 10k panel; comparing it with the spacing between
+# sites says whether panel noise can reorder sites.
+vw_draws_ord <- vw_draws_site[order(Vw)]
+vw_draws[, site_f := factor(site, levels = vw_draws_ord$site)]
+
+ggplot(vw_draws, aes(x = site_f, y = Vw_est)) +
+  geom_point(size = 1.9, colour = "grey35", alpha = 0.75) +
+  geom_point(data = vw_draws_site,
+             aes(x = factor(site, levels = vw_draws_ord$site), y = Vw),
+             size = 2.8, colour = "firebrick", inherit.aes = FALSE) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  labs(x = "Site (ordered by mean)",
+       y = expression(V[w]),
+       title = sprintf("%d random 10k panels per site; median CV %.2f",
+                       median(vw_draws_site$n_draws), median(vw_draws_site$cv, na.rm = TRUE))) +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 8))
+
+ggsave(paste0("../results/by-date/", today, "/vw_draws_variability.png"),
+       width = 8, height = 5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/vw_draws_variability.pdf"),
+       width = 8, height = 5, device = cairo_pdf)
+```
+
+```{r vw_draws_bio1}
+# Site means against temperature, with the standard error the repeated panels
+# provide. Sites whose interval crosses zero are drawn open rather than dropped:
+# the estimate is still the estimate, and hiding it would overstate the sample.
+vw_draws_clim <- vw_draws_site[is.finite(bio1)]
+vw_draws_rho <- suppressWarnings(cor.test(vw_draws_clim$bio1, vw_draws_clim$Vw,
+                                          method = "spearman"))
+
+ggplot(vw_draws_clim, aes(bio1, Vw)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_errorbar(aes(ymin = Vw - se, ymax = Vw + se), width = 0, colour = "grey40") +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black",
+              fill = "grey70", alpha = 0.3, linewidth = 0.6) +
+  geom_point(aes(colour = bio1, shape = resolved), size = 2.8) +
+  scale_shape_manual(values = c(`FALSE` = 1, `TRUE` = 16), guide = "none") +
+  scale_color_scico(palette = "berlin", guide = "none") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"),
+       y = expression(V[w]),
+       title = sprintf("n = %d, rho = %+.2f, p = %.3f",
+                       nrow(vw_draws_clim), vw_draws_rho$estimate, vw_draws_rho$p.value))
+
+ggsave(paste0("../results/by-date/", today, "/vw_draws_mean_bio1.png"),
+       width = 7, height = 5.5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/vw_draws_mean_bio1.pdf"),
+       width = 7, height = 5.5, device = cairo_pdf)
+```
+
+```{r vw_vs_bc}
+# The same 10,000 loci, two estimators: the Vw mixed model and Buffalo & Coop's
+# moment estimator (vw_fits_all_sites.csv, from the pilot bundle). Rank agreement
+# says whether they see the same biology; the ratio says whether they share a
+# scale, which on identical loci is a question about the estimator, not the data.
+vw_pilot_file <- local({
+  cand <- c(list.files(file.path("..", "results"), pattern = "^vw_fits_all_sites\\.csv$",
+                       recursive = TRUE, full.names = TRUE),
+            path.expand("~/savio-results/vw_fits_all_sites.csv"))
+  cand <- cand[file.exists(cand)]
+  if (!length(cand)) NA_character_ else cand[which.max(file.mtime(cand))]
+})
+stopifnot(!is.na(vw_pilot_file))
+print(vw_pilot_file)
+
+vw_pilot <- fread(vw_pilot_file)[, .(site = as.integer(site), Va_bc, palpha_bc = palpha)]
+vw_bc <- merge(vw_draws_site, vw_pilot, by = "site")[is.finite(Va_bc) & is.finite(Vw)]
+vw_bc_ratio <- vw_bc[Vw > 0 & Va_bc > 0][, ratio := Va_bc / Vw]
+vw_bc_rho <- cor.test(vw_bc$Va_bc, vw_bc$Vw, method = "spearman")
+
+cat(sprintf("sites %d | rho %+.3f (p = %.1e) | median ratio %.0fx (%.0f-%.0f)\n",
+            nrow(vw_bc), vw_bc_rho$estimate, vw_bc_rho$p.value,
+            median(vw_bc_ratio$ratio), min(vw_bc_ratio$ratio), max(vw_bc_ratio$ratio)))
+
+ggplot(vw_bc, aes(Va_bc, Vw)) +
+  geom_errorbar(aes(ymin = Vw - se, ymax = Vw + se), width = 0, colour = "grey40") +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black",
+              fill = "grey70", alpha = 0.3, linewidth = 0.6) +
+  geom_point(aes(colour = bio1), size = 2.8) +
+  scale_color_scico(palette = "berlin", guide = "none") +
+  annotate("text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.8,
+           label = sprintf("median ratio %.0fx", median(vw_bc_ratio$ratio))) +
+  labs(x = expression(V[a] ~ "(Buffalo & Coop)"),
+       y = expression(V[w] ~ "(mixed model)"),
+       title = sprintf("n = %d, rho = %.2f, p = %.1e", nrow(vw_bc),
+                       vw_bc_rho$estimate, vw_bc_rho$p.value))
+
+ggsave(paste0("../results/by-date/", today, "/vw_vs_vabc_scatter.png"),
+       width = 7, height = 5.5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/vw_vs_vabc_scatter.pdf"),
+       width = 7, height = 5.5, device = cairo_pdf)
+
+ggplot(vw_bc_ratio, aes(ratio)) +
+  geom_histogram(fill = "grey35", colour = "white", bins = 15) +
+  geom_vline(xintercept = median(vw_bc_ratio$ratio), linetype = "dashed") +
+  scale_x_log10() +
+  labs(x = expression(V[a] / V[w]), y = "Sites",
+       title = sprintf("median %.0fx, range %.0f-%.0f",
+                       median(vw_bc_ratio$ratio),
+                       min(vw_bc_ratio$ratio), max(vw_bc_ratio$ratio)))
+
+ggsave(paste0("../results/by-date/", today, "/vw_vabc_ratio.png"),
+       width = 7, height = 5.5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/vw_vabc_ratio.pdf"),
+       width = 7, height = 5.5, device = cairo_pdf)
+```
+
+```{r vw_vs_bc_bio1}
+# The same comparison against temperature, side by side: if the two estimators
+# rank sites alike, both slopes should point the same way, and the difference in
+# their strength is what using the noisy one costs.
+vw_bc_long <- rbind(
+  vw_bc[, .(site, bio1, estimate = "Vw", value = Vw)],
+  vw_bc[, .(site, bio1, estimate = "Va (B&C)", value = Va_bc)])
+vw_bc_long[, estimate := factor(estimate, levels = c("Vw", "Va (B&C)"))]
+
+vw_bc_label <- vw_bc_long[, {
+  ct <- suppressWarnings(cor.test(bio1, value, method = "spearman"))
+  .(label = sprintf("rho = %+.2f, p = %.3f", ct$estimate, ct$p.value))
+}, by = estimate]
+
+ggplot(vw_bc_long, aes(bio1, value)) +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black",
+              fill = "grey70", alpha = 0.3, linewidth = 0.6) +
+  geom_point(aes(colour = bio1), size = 2.4) +
+  geom_text(data = vw_bc_label, aes(label = label), x = -Inf, y = Inf,
+            hjust = -0.06, vjust = 1.6, inherit.aes = FALSE, size = 4.6) +
+  facet_wrap(~ estimate, scales = "free_y") +
+  scale_color_scico(palette = "berlin", guide = "none") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"),
+       y = "Estimate")
+
+ggsave(paste0("../results/by-date/", today, "/vw_and_vabc_bio1.png"),
+       width = 10, height = 5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/vw_and_vabc_bio1.pdf"),
+       width = 10, height = 5, device = cairo_pdf)
+
+fwrite(vw_bc_ratio[order(site), .(site, Vw, se, Va_bc, ratio, bio1)],
+       paste0("../results/by-date/", today, "/vw_vs_vabc_table.csv"))
+```
+
+# LFMM genome scans
+
+```{r lfmm_gen_data}
+# 33_lfmm_kmate.R fits one LFMM per generation on the non-SNP variants (small
+# indels and SVs), with K chosen by a lambda sweep (35_lfmm_choose_k.R): K = 5
+# puts lambda inside 0.95-1.05 for every generation. These are the calibrated
+# scans, and they are a null -- the tail of the p-value distribution matches its
+# uniform expectation and nothing survives BH.
+lfmm_gen_dir <- local({
+  cand <- c(list.dirs(file.path("..", "results"), recursive = FALSE),
+            list.dirs(file.path("..", "results", "by-date"), recursive = FALSE),
+            Sys.glob(path.expand("~/savio-results/*/gn/*")))
+  cand <- cand[file.exists(file.path(cand, "lfmm_lambda.csv"))]
+  if (!length(cand)) NA_character_ else cand[which.max(as.Date(basename(cand)))]
+})
+stopifnot(!is.na(lfmm_gen_dir))
+print(lfmm_gen_dir)
+
+lfmm_gen_lambda <- fread(file.path(lfmm_gen_dir, "lfmm_lambda.csv"))
+lfmm_gen_K <- fread(file.path(lfmm_gen_dir, "lfmm_k_chosen.csv"))
+stopifnot(setequal(lfmm_gen_lambda$generation, lfmm_gen_K$generation))
+
+# only the p column is needed, and the tables are 45 MB each
+lfmm_gen_p <- rbindlist(lapply(lfmm_gen_lambda$generation, function(g) {
+  f <- file.path(lfmm_gen_dir, sprintf("lfmm_nonsnp_gen%d.csv", g))
+  if (!file.exists(f)) return(NULL)
+  data.table(generation = g, p = fread(f, select = "pval")$pval)
+}))
+lfmm_gen_p <- lfmm_gen_p[is.finite(p) & p >= 0 & p <= 1]
+
+print(as.data.frame(lfmm_gen_lambda[, .(generation, K, lambda, n_records, n_pools,
+                                        n_p_lt_1e5, expected_1e5,
+                                        n_q_lt_05, min_p)]))
+cat(sprintf("records per generation: %s\n",
+            paste(format(sort(unique(table(lfmm_gen_p$generation))), big.mark = ","),
+                  collapse = ", ")))
+```
+
+```{r lfmm_gen_calibration}
+# Left: lambda per generation against the band K was chosen to reach. Right: the
+# observed tail count over its uniform expectation, so 1.0 means "exactly what a
+# null would give" and a value well above it means inflation the calibration
+# missed.
+lfmm_gen_tail <- melt(lfmm_gen_lambda[, .(generation,
+                                          `p < 1e-5` = n_p_lt_1e5 / expected_1e5,
+                                          `p < 1e-3` = n_p_lt_1e3 / expected_1e3)],
+                      id.vars = "generation", variable.name = "threshold",
+                      value.name = "ratio")
+
+p_lambda <- ggplot(lfmm_gen_lambda, aes(generation, lambda)) +
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 0.95, ymax = 1.05,
+           fill = "grey85") +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey40") +
+  geom_line(colour = "grey30") +
+  geom_point(size = 2.8) +
+  scale_x_continuous(breaks = lfmm_gen_lambda$generation) +
+  labs(x = "Generation", y = expression(lambda))
+
+p_tail <- ggplot(lfmm_gen_tail, aes(generation, ratio, shape = threshold)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey40") +
+  geom_point(size = 3) +
+  scale_x_continuous(breaks = lfmm_gen_lambda$generation) +
+  scale_shape_manual(values = c(1, 17), name = NULL) +
+  labs(x = "Generation", y = "observed / expected") +
+  theme(legend.position = "bottom")
+
+# ggpubr rather than patchwork: the notebook loads ggpubr, not patchwork
+ggpubr::ggarrange(p_lambda, p_tail, ncol = 2)
+
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_calibration.png"),
+       width = 11, height = 5, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_calibration.pdf"),
+       width = 11, height = 5, device = cairo_pdf)
+```
+
+```{r lfmm_gen_qq}
+# QQ on the same p-values, thinned to 5,000 ranks per generation so the line is
+# not drawn through 400,000 overlapping points. Departure below the diagonal at
+# the top means fewer small p-values than a null would give.
+lfmm_gen_qq <- lfmm_gen_p[, {
+  o <- sort(p)
+  keep <- unique(round(seq(1, length(o), length.out = min(5000, length(o)))))
+  .(expected = -log10(ppoints(length(o))[keep]), observed = -log10(o[keep]))
+}, by = generation]
+
+ggplot(lfmm_gen_qq, aes(expected, observed)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey55") +
+  geom_line(colour = "grey20", linewidth = 0.7) +
+  facet_wrap(~ generation, labeller = as_labeller(function(x) paste("generation", x))) +
+  labs(x = expression("expected " * -log[10] * italic(p)),
+       y = expression("observed " * -log[10] * italic(p)))
+
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_qq.png"),
+       width = 10, height = 7, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_qq.pdf"),
+       width = 10, height = 7, device = cairo_pdf)
+
+# the same information as a p-value histogram, where a null is a flat bar at the
+# dashed line
+lfmm_gen_p[, bin := cut(p, breaks = seq(0, 1, 0.05), include.lowest = TRUE)]
+lfmm_gen_hist <- lfmm_gen_p[, .(n = .N), by = .(generation, bin)]
+lfmm_gen_hist[, `:=`(x = as.numeric(sub("^[\\[(]([0-9.]+),.*$", "\\1", bin)) + 0.025,
+                     expected = sum(n) / .N), by = generation]
+
+ggplot(lfmm_gen_hist, aes(x, n)) +
+  geom_col(fill = "grey45", width = 0.045) +
+  geom_hline(aes(yintercept = expected), linetype = "dashed", colour = "firebrick") +
+  facet_wrap(~ generation, labeller = as_labeller(function(x) paste("generation", x))) +
+  scale_x_continuous(breaks = c(0.25, 0.75)) +
+  labs(x = expression(italic(p)), y = "Records")
+
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_p_hist.png"),
+       width = 10, height = 7, dpi = 150)
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_p_hist.pdf"),
+       width = 10, height = 7, device = cairo_pdf)
+```
+
 # LFMM on plot endpoints
 
 ```{r lfmm_endpoint_data}

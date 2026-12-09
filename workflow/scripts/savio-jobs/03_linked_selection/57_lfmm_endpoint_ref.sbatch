@@ -25,7 +25,9 @@ ROOT=/global/scratch/users/milesroberts/moi_lab_projects/grenenet-phase2
 JOBS=$ROOT/workflow/scripts/savio-jobs/03_linked_selection
 SEEDMIX=$ROOT/data/PHASE_1_2_COMBINED_kmate_arch3v2_allele_frequency_seedmix_randswitch_fixrm_biallelic.csv
 TRAYS=$ROOT/data/PHASE_1_2_COMBINED_kmate_arch3v2_allele_frequency_trays_randswitch_fixrm_biallelic.csv
-CLIMATE=$ROOT/data/climate_sites_yearly.rda
+# climate_sites_yearly.rda lives only in the home clone (see 40_lfmm_endpoint.sbatch)
+CLIMATE=/global/home/users/milesroberts/moi_lab_projects/grenenet-phase2/data/climate_sites_yearly.rda
+[[ -s "$CLIMATE" ]] || { echo "ERROR: climate file missing: $CLIMATE" >&2; exit 1; }
 
 K=${1:-16}
 MINGEN=${2:-1}
