@@ -10302,7 +10302,10 @@ ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.png"),
 
 ```{r lfmm_endpoint_tail}
 # The tail counts against their uniform expectation, computed from the p-values
-# themselves. Printed rather than drawn: four numbers per class say more than bars.
+# themselves, with Bonferroni and BH side by side on each calibration. Printed rather
+# than drawn: the numbers say more than bars would. Keep the two corrections on the same
+# p-values when comparing them -- BH applied to calibrated p against Bonferroni applied
+# to raw p is not a comparison of corrections, it is a comparison of calibrations.
 # The raw distribution is inflated at both thresholds (about 350x at 1e-5 and 35x at
 # 1e-3), which is what lambda 2.63 describes; after GIF the extreme tail is empty and
 # the 1e-3 tail sits at half its expectation, so the correction over-corrects the bulk
@@ -10311,7 +10314,15 @@ lfmm_ep_tail <- lfmm_ep_p[, .(records = .N,
                               obs_1e5_raw = sum(raw < 1e-5), obs_1e5_gif = sum(gif < 1e-5),
                               obs_1e3_raw = sum(raw < 1e-3), obs_1e3_gif = sum(gif < 1e-3),
                               pass_bonf_raw = sum(raw < 0.05 / .N),
-                              pass_bonf_gif = sum(gif < 0.05 / .N)),
+                              pass_bonf_gif = sum(gif < 0.05 / .N),
+                              # BH on the SAME p-values as each Bonferroni column, so
+                              # the two corrections can be compared like for like. BH
+                              # is a step-up procedure: it must flag at least as many
+                              # records as Bonferroni on identical input, and here it
+                              # flags far more because the null p-values are not valid
+                              # (the whole distribution is shifted toward zero).
+                              pass_bh_raw = sum(p.adjust(raw, "BH") < 0.05),
+                              pass_bh_gif = sum(p.adjust(gif, "BH") < 0.05)),
                           by = class]
 lfmm_ep_tail[, `:=`(exp_1e5 = records * 1e-5, exp_1e3 = records * 1e-3)]
 lfmm_ep_tail[, `:=`(over_1e5_raw = obs_1e5_raw / exp_1e5,
@@ -10320,7 +10331,8 @@ lfmm_ep_tail[, `:=`(over_1e5_raw = obs_1e5_raw / exp_1e5,
                     over_1e3_gif = obs_1e3_gif / exp_1e3)]
 print(as.data.frame(lfmm_ep_tail[, .(class, records, obs_1e5_raw, exp_1e5, over_1e5_raw,
                                      obs_1e5_gif, obs_1e3_raw, exp_1e3, over_1e3_raw,
-                                     obs_1e3_gif, pass_bonf_raw, pass_bonf_gif)]), digits = 3)
+                                     obs_1e3_gif, pass_bonf_raw, pass_bh_raw,
+                                     pass_bonf_gif, pass_bh_gif)]), digits = 3)
 cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
             lfmm_ep_summary$class, lfmm_ep_summary$lambda_gif,
             lfmm_ep_summary$min_p_gif, lfmm_ep_summary$n_q_lt_05_gif))
