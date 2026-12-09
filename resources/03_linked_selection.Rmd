@@ -10189,6 +10189,35 @@ ggsave(paste0("../results/by-date/", today, "/lfmm_gen_p_hist.pdf"),
        width = 10, height = 7, device = cairo_pdf)
 ```
 
+```{r lfmm_gen_manhattan}
+# Manhattan per generation through rventures::plot_manhattan, the same function the
+# GLM and Feder plots use: it lays the chromosomes end to end and alternates the
+# point colours, which the hand-built version did not. One call per generation,
+# because the function plots one genome at a time.
+#
+# The dashed line is p = 1e-5, the threshold the calibration table reports against
+# its uniform expectation (~4 hits per generation); it is a reference, not a filter.
+lfmm_gen_manhattan <- lapply(sort(unique(lfmm_gen_lambda$generation)), function(g) {
+  f <- file.path(lfmm_gen_dir, sprintf("lfmm_nonsnp_gen%d.csv", g))
+  d <- fread(f, select = c("chrom", "pos", "pval"))
+  setnames(d, c("chrom", "pos", "pval"), c("CHROM", "POS", "pvalue"))
+  d[, CHROM := gsub("^Chr", "", CHROM)]
+  info <- lfmm_gen_lambda[generation == g]
+  # the axis label belongs once, under the bottom panel
+  xlab <- if (g == max(lfmm_gen_lambda$generation)) "Chromosome" else NULL
+  plot_manhattan(d, xlab = xlab,
+                 title = sprintf("Generation %d  (K = %d, lambda = %.3f)",
+                                 g, info$K, info$lambda)) +
+    geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
+})
+
+ggpubr::ggarrange(plotlist = lfmm_gen_manhattan, ncol = 1)
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_manhattan.png"),
+       width = 11, height = 3.6 * length(lfmm_gen_manhattan), dpi = 130)
+ggsave(paste0("../results/by-date/", today, "/lfmm_gen_manhattan.pdf"),
+       width = 11, height = 3.6 * length(lfmm_gen_manhattan), device = cairo_pdf)
+```
+
 # LFMM on plot endpoints
 
 ```{r lfmm_endpoint_data}
