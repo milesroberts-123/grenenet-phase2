@@ -10205,10 +10205,13 @@ lfmm_gen_manhattan <- lapply(sort(unique(lfmm_gen_lambda$generation)), function(
   info <- lfmm_gen_lambda[generation == g]
   # the axis label belongs once, under the bottom panel
   xlab <- if (g == max(lfmm_gen_lambda$generation)) "Chromosome" else NULL
+  # Bonferroni over this generation's records (0.05 / n), the same rule as the
+  # endpoint figures; n differs slightly between generations
+  bonf <- 0.05 / nrow(d)
   plot_manhattan(d, xlab = xlab,
-                 title = sprintf("Generation %d  (K = %d, lambda = %.3f)",
-                                 g, info$K, info$lambda)) +
-    geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
+                 title = sprintf("Generation %d  (K = %d, lambda = %.3f, Bonferroni p = %.1e)",
+                                 g, info$K, info$lambda, bonf)) +
+    geom_hline(yintercept = -log10(bonf), linetype = "dashed", colour = "firebrick")
 })
 
 ggpubr::ggarrange(plotlist = lfmm_gen_manhattan, ncol = 1)
@@ -10306,7 +10309,9 @@ ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.png"),
 # while removing the extreme hits completely.
 lfmm_ep_tail <- lfmm_ep_p[, .(records = .N,
                               obs_1e5_raw = sum(raw < 1e-5), obs_1e5_gif = sum(gif < 1e-5),
-                              obs_1e3_raw = sum(raw < 1e-3), obs_1e3_gif = sum(gif < 1e-3)),
+                              obs_1e3_raw = sum(raw < 1e-3), obs_1e3_gif = sum(gif < 1e-3),
+                              pass_bonf_raw = sum(raw < 0.05 / .N),
+                              pass_bonf_gif = sum(gif < 0.05 / .N)),
                           by = class]
 lfmm_ep_tail[, `:=`(exp_1e5 = records * 1e-5, exp_1e3 = records * 1e-3)]
 lfmm_ep_tail[, `:=`(over_1e5_raw = obs_1e5_raw / exp_1e5,
@@ -10315,7 +10320,7 @@ lfmm_ep_tail[, `:=`(over_1e5_raw = obs_1e5_raw / exp_1e5,
                     over_1e3_gif = obs_1e3_gif / exp_1e3)]
 print(as.data.frame(lfmm_ep_tail[, .(class, records, obs_1e5_raw, exp_1e5, over_1e5_raw,
                                      obs_1e5_gif, obs_1e3_raw, exp_1e3, over_1e3_raw,
-                                     obs_1e3_gif)]), digits = 3)
+                                     obs_1e3_gif, pass_bonf_raw, pass_bonf_gif)]), digits = 3)
 cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
             lfmm_ep_summary$class, lfmm_ep_summary$lambda_gif,
             lfmm_ep_summary$min_p_gif, lfmm_ep_summary$n_q_lt_05_gif))
@@ -10334,8 +10339,13 @@ lfmm_ep_panel <- function(cl, col) {
   d <- fread(f, select = c("chrom", "pos", col))
   dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
   lab <- if (cl == "snp") "SNP" else "non-SNP"
+  # Bonferroni over the records actually fitted for this class, not a round number:
+  # 0.05 / 428,756 = 1.2e-7 and 0.05 / 1,780,133 = 2.8e-8
+  bonf <- 0.05 / nrow(dd)
   plot_manhattan(dd, ylab = expression(-log[10] * italic(p)), title = lab) +
-    geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
+    geom_hline(yintercept = -log10(bonf), linetype = "dashed", colour = "firebrick") +
+    labs(subtitle = sprintf("Bonferroni p = %.2e over %s tests",
+                            bonf, format(nrow(dd), big.mark = ",")))
 }
 
 # raw p, one figure
