@@ -10220,84 +10220,104 @@ ggsave(paste0("../results/by-date/", today, "/lfmm_gen_manhattan.pdf"),
 
 # LFMM on plot endpoints
 
-```{r lfmm_endpoint_data}
-# The reference pipeline fits one LFMM on the final generation, with every pool as a
-# row: Y = AF(final) - p0 and X = one climate axis. Their sampling was balanced, so
-# "final" meant generation 9 for every plot. Ours is not, so the same design becomes
-# one row per plot at that plot's OWN last sample, with elapsed generations as a
-# second predictor -- otherwise the bio1 coefficient absorbs "plots sampled later".
-# 40_lfmm_endpoint.sbatch fits two variants: every plot, and plots sampled in at
-# least three generations.
+```{r lfmm_endpoint_ref}
+# The reference pipeline fits one LFMM on the final generation with every pool as a
+# row: Y = AF(final) - p0, X = one climate axis, K = 16, and lfmm_test(calibrate =
+# "gif"). Their sampling was balanced, so "final" meant generation 9 for every plot.
+# Ours is not, so "final" is each plot's OWN last sample -- which the reference's
+# assemble_lastgen.py does as well, mixing 89 gen1 + 73 gen2 + 193 gen3 pools.
+#
+# 57_lfmm_endpoint_ref.R fits both variant classes through one code path, so they
+# differ only in which records they hold.
+#
+# Superseded: the earlier endpoint design here (K = 5, X = [bio1, ngen], no GIF) is
+# documented in docs/lfmm_endpoint_calibration.md. It reported lambda 2.3-2.9 and no
+# calibration at any K; the reference form below shows the same inflation but handles
+# it the way the published pipeline does.
 lfmm_ep_dir <- local({
-  # the LFMM jobs write ../results/<date>/, the Va jobs ../results/by-date/<date>/,
-  # and the saved copies sit under the Savio download, so search all three
-  cand <- c(list.dirs("../results/by-date", recursive = FALSE),
-            list.dirs("../results", recursive = FALSE),
-            Sys.glob(path.expand("~/savio-results/*/gn")))   # dirs, not the files' parent glob
-  cand <- cand[file.exists(file.path(cand, "lfmm_endpoint_min1.csv"))]
-  if (!length(cand)) NA_character_ else cand[which.max(as.Date(basename(cand)))]
+  # the job writes ../results/<date>/lfmm_endpoint_ref/, so search recursively
+  # rather than assuming the table sits directly in a date folder
+  cand <- c(list.files("../results", pattern = "^lfmm_endpoint_ref_summary\\.csv$",
+                       recursive = TRUE, full.names = TRUE),
+            Sys.glob(path.expand("~/savio-results/*lfmm_endpoint_ref_summary.csv")),
+            Sys.glob(path.expand("~/savio-results/*/*/lfmm_endpoint_ref_summary.csv")))
+  cand <- cand[file.exists(cand)]
+  if (!length(cand)) NA_character_ else dirname(cand[which.max(file.mtime(cand))])
 })
 stopifnot(!is.na(lfmm_ep_dir))
 print(lfmm_ep_dir)
 
-lfmm_ep <- list.files(lfmm_ep_dir, pattern = "^lfmm_endpoint_min[0-9]+\\.csv$", full.names = TRUE) %>%
-  lapply(fread) %>%
-  bind_rows()
-
-lfmm_ep_design <- list.files(lfmm_ep_dir, pattern = "^lfmm_endpoint_design_min[0-9]+\\.csv$",
-                             full.names = TRUE) %>%
-  lapply(fread) %>%
-  bind_rows()
-
-print(as.data.frame(lfmm_ep_design))
-
-lfmm_ep_summary <- lfmm_ep[, .(records = .N,
-                               p_lt_1e5 = sum(pval_bio1 < 1e-5, na.rm = TRUE),
-                               expected_1e5 = .N * 1e-5,
-                               p_lt_1e3 = sum(pval_bio1 < 1e-3, na.rm = TRUE),
-                               expected_1e3 = .N * 1e-3,
-                               min_p = min(pval_bio1, na.rm = TRUE),
-                               lambda_bio1 = unique(lambda_bio1)[1],
-                               lambda_ngen = unique(lambda_ngen)[1],
-                               K = unique(K)[1]),
-                           by = min_generations]
+lfmm_ep_summary <- fread(file.path(lfmm_ep_dir, "lfmm_endpoint_ref_summary.csv"))
 print(as.data.frame(lfmm_ep_summary))
+
+# only the two p columns are needed; the SNP table is 1.8M rows
+lfmm_ep_p <- rbindlist(lapply(c("nonsnp", "snp"), function(cl) {
+  f <- file.path(lfmm_ep_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl))
+  if (!file.exists(f)) return(NULL)
+  d <- fread(f, select = c("pval", "pval_gif"))
+  data.table(class = cl, raw = d$pval, gif = d$pval_gif)
+}))
+lfmm_ep_p <- lfmm_ep_p[is.finite(raw) & is.finite(gif)]
+
+# the same p-values on one axis: how far the raw distribution sits from uniform,
+# and what dividing by the inflation factor does to it
+lfmm_ep_long <- melt(lfmm_ep_p, id.vars = "class",
+                     variable.name = "calibration", value.name = "p")
+lfmm_ep_long[, calibration := factor(calibration, levels = c("raw", "gif"),
+                                     labels = c("raw p", "GIF-calibrated p"))]
 ```
 
 ```{r lfmm_endpoint_pdist}
-# Raw p for the climate axis, against the uniform null: one panel per design, the
-# dashed line at the expected count per bin. n, lambda and K go in the facet label
-# rather than a shared subtitle, because they differ between the two designs and
-# no bin should be read without them.
-lfmm_ep_label <- lfmm_ep[, .(n = .N,
-                             lambda = unique(lambda_bio1)[1],
-                             K = unique(K)[1]), by = min_generations]
-lfmm_ep_label[, variant := sprintf("plots in >= %d generations  (n = %s, lambda = %.2f, K = %d)",
-                                   min_generations, format(n, big.mark = ","), lambda, K)]
+# Raw and calibrated p in 0.05 bins, one row per variant class, the dashed line at
+# the count a uniform null would give. Lambda and the tail counts go in the strip
+# label: with lambda at 2.63 no bin can be read without them.
+lfmm_ep_label <- lfmm_ep_summary[, .(class,
+                                     label = sprintf("%s  (n = %s, lambda = %.2f)",
+                                                     fifelse(class == "snp", "SNP", "non-SNP"),
+                                                     format(n_records, big.mark = ","),
+                                                     lambda_gif))]
 
-lfmm_ep %>%
-  mutate(bin = cut(pval_bio1, breaks = seq(0, 1, by = 0.05), include.lowest = TRUE),
-         x = as.numeric(sub("^[\\[(]([0-9.]+),.*$", "\\1", bin)) + 0.025) %>%
-  count(min_generations, x) %>%
-  group_by(min_generations) %>%
-  mutate(expected = sum(n) / n()) %>%
-  ungroup() %>%
-  left_join(lfmm_ep_label[, .(min_generations, variant)], by = "min_generations") %>%
-  ggplot(aes(x = x, y = n)) +
-  geom_col(width = 0.04, fill = "grey35") +
+lfmm_ep_long[, bin := cut(p, breaks = seq(0, 1, 0.05), include.lowest = TRUE)]
+lfmm_ep_hist <- lfmm_ep_long[, .(n = .N), by = .(class, calibration, bin)]
+lfmm_ep_hist[, `:=`(x = as.numeric(sub("^[\\[(]([0-9.]+),.*$", "\\1", bin)) + 0.025,
+                     expected = sum(n) / .N), by = .(class, calibration)]
+lfmm_ep_hist <- merge(lfmm_ep_hist, lfmm_ep_label, by = "class")
+
+ggplot(lfmm_ep_hist, aes(x, n)) +
+  geom_col(fill = "grey35", width = 0.045) +
   geom_hline(aes(yintercept = expected), linetype = "dashed", colour = "firebrick") +
-  facet_wrap(~variant, ncol = 1, scales = "free_y") +
-  scale_x_continuous(breaks = seq(0.05, 0.95, by = 0.1), limits = c(0, 1)) +
-  labs(x = "raw p, bio1 axis", y = "records") +
-  theme_minimal(base_size = 16) +
-  theme(text = element_text(size = 16, colour = "black"),
-        axis.text = element_text(size = 14, colour = "black"),
-        panel.grid.minor = element_blank())
+  facet_grid(calibration ~ label) +
+  scale_x_continuous(breaks = c(0, 0.5, 1)) +
+  scale_y_continuous(labels = label_number(scale_cut = cut_short_scale())) +
+  labs(x = expression(italic(p) * " for the bio1 axis"), y = "Records")
 
 ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.pdf"),
-       width = 8, height = 7, device = cairo_pdf)
+       width = 10, height = 7, device = cairo_pdf)
 ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_pdist.png"),
-       width = 8, height = 7, dpi = 150)
-
-
+       width = 10, height = 7, dpi = 150)
 ```
+
+```{r lfmm_endpoint_tail}
+# The tail counts against their uniform expectation, computed from the p-values
+# themselves. Printed rather than drawn: four numbers per class say more than bars.
+# The raw distribution is inflated at both thresholds (about 350x at 1e-5 and 35x at
+# 1e-3), which is what lambda 2.63 describes; after GIF the extreme tail is empty and
+# the 1e-3 tail sits at half its expectation, so the correction over-corrects the bulk
+# while removing the extreme hits completely.
+lfmm_ep_tail <- lfmm_ep_p[, .(records = .N,
+                              obs_1e5_raw = sum(raw < 1e-5), obs_1e5_gif = sum(gif < 1e-5),
+                              obs_1e3_raw = sum(raw < 1e-3), obs_1e3_gif = sum(gif < 1e-3)),
+                          by = class]
+lfmm_ep_tail[, `:=`(exp_1e5 = records * 1e-5, exp_1e3 = records * 1e-3)]
+lfmm_ep_tail[, `:=`(over_1e5_raw = obs_1e5_raw / exp_1e5,
+                    over_1e5_gif = obs_1e5_gif / exp_1e5,
+                    over_1e3_raw = obs_1e3_raw / exp_1e3,
+                    over_1e3_gif = obs_1e3_gif / exp_1e3)]
+print(as.data.frame(lfmm_ep_tail[, .(class, records, obs_1e5_raw, exp_1e5, over_1e5_raw,
+                                     obs_1e5_gif, obs_1e3_raw, exp_1e3, over_1e3_raw,
+                                     obs_1e3_gif)]), digits = 3)
+cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
+            lfmm_ep_summary$class, lfmm_ep_summary$lambda_gif,
+            lfmm_ep_summary$min_p_gif, lfmm_ep_summary$n_q_lt_05_gif))
+```
+`
