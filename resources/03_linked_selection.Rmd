@@ -10320,4 +10320,31 @@ cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
             lfmm_ep_summary$class, lfmm_ep_summary$lambda_gif,
             lfmm_ep_summary$min_p_gif, lfmm_ep_summary$n_q_lt_05_gif))
 ```
+
+```{r lfmm_endpoint_manhattan}
+# Genome-wide view of the same fit, raw against GIF-calibrated, one row per class.
+# The point of showing both is that the raw panels put thousands of records above
+# the p = 1e-5 line -- with no peak structure, a uniform lift across every
+# chromosome -- and the calibrated panels put nothing there.
+lfmm_ep_man <- lapply(c("nonsnp", "snp"), function(cl) {
+  f <- file.path(lfmm_ep_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl))
+  d <- fread(f, select = c("chrom", "pos", "pval", "pval_gif"))
+  lab <- if (cl == "snp") "SNP" else "non-SNP"
+  panels <- lapply(c("pval", "pval_gif"), function(col) {
+    dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
+    plot_manhattan(dd, title = sprintf("%s, %s", lab,
+                                       if (col == "pval") "raw p" else "GIF-calibrated"),
+                   ylab = expression(-log[10] * italic(p))) +
+      geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
+  })
+  panels
+})
+lfmm_ep_man <- unlist(lfmm_ep_man, recursive = FALSE)
+
+ggpubr::ggarrange(plotlist = lfmm_ep_man, ncol = 2, nrow = 2)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan.png"),
+       width = 14, height = 8, dpi = 130)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan.pdf"),
+       width = 14, height = 8, device = cairo_pdf)
+```
 `
