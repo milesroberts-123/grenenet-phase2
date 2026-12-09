@@ -10322,29 +10322,36 @@ cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
 ```
 
 ```{r lfmm_endpoint_manhattan}
-# Genome-wide view of the same fit, raw against GIF-calibrated, one row per class.
-# The point of showing both is that the raw panels put thousands of records above
-# the p = 1e-5 line -- with no peak structure, a uniform lift across every
-# chromosome -- and the calibrated panels put nothing there.
-lfmm_ep_man <- lapply(c("nonsnp", "snp"), function(cl) {
-  f <- file.path(lfmm_ep_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl))
-  d <- fread(f, select = c("chrom", "pos", "pval", "pval_gif"))
-  lab <- if (cl == "snp") "SNP" else "non-SNP"
-  panels <- lapply(c("pval", "pval_gif"), function(col) {
-    dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
-    plot_manhattan(dd, title = sprintf("%s, %s", lab,
-                                       if (col == "pval") "raw p" else "GIF-calibrated"),
-                   ylab = expression(-log[10] * italic(p))) +
-      geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
-  })
-  panels
-})
-lfmm_ep_man <- unlist(lfmm_ep_man, recursive = FALSE)
+# Genome-wide view of the same fit, split into two figures so the raw and the
+# calibrated distributions can each be read on their own axis: the raw panels put
+# thousands of records above p = 1e-5 with no peak structure -- an even lift on every
+# chromosome, consistent with lambda 2.63 in both classes -- and the calibrated
+# panels put nothing there. Within a figure the two variant classes are stacked.
+lfmm_ep_classes <- c("nonsnp", "snp")
 
-ggpubr::ggarrange(plotlist = lfmm_ep_man, ncol = 2, nrow = 2)
-ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan.png"),
-       width = 14, height = 8, dpi = 130)
-ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan.pdf"),
-       width = 14, height = 8, device = cairo_pdf)
+lfmm_ep_panel <- function(cl, col) {
+  f <- file.path(lfmm_ep_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl))
+  d <- fread(f, select = c("chrom", "pos", col))
+  dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
+  lab <- if (cl == "snp") "SNP" else "non-SNP"
+  plot_manhattan(dd, ylab = expression(-log[10] * italic(p)), title = lab) +
+    geom_hline(yintercept = -log10(1e-5), linetype = "dashed", colour = "firebrick")
+}
+
+# raw p, one figure
+ggpubr::ggarrange(plotlist = lapply(lfmm_ep_classes, lfmm_ep_panel, col = "pval"),
+                  ncol = 1)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan_raw.png"),
+       width = 11, height = 7, dpi = 130)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan_raw.pdf"),
+       width = 11, height = 7, device = cairo_pdf)
+
+# GIF-calibrated p, its own figure and its own axis
+ggpubr::ggarrange(plotlist = lapply(lfmm_ep_classes, lfmm_ep_panel, col = "pval_gif"),
+                  ncol = 1)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan_gif.png"),
+       width = 11, height = 7, dpi = 130)
+ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan_gif.pdf"),
+       width = 11, height = 7, device = cairo_pdf)
 ```
 `
