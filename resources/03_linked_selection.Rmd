@@ -10205,13 +10205,19 @@ lfmm_gen_manhattan <- lapply(sort(unique(lfmm_gen_lambda$generation)), function(
   info <- lfmm_gen_lambda[generation == g]
   # the axis label belongs once, under the bottom panel
   xlab <- if (g == max(lfmm_gen_lambda$generation)) "Chromosome" else NULL
-  # Bonferroni over this generation's records (0.05 / n), the same rule as the
-  # endpoint figures; n differs slightly between generations
-  bonf <- 0.05 / nrow(d)
-  plot_manhattan(d, xlab = xlab,
-                 title = sprintf("Generation %d  (K = %d, lambda = %.3f, Bonferroni p = %.1e)",
-                                 g, info$K, info$lambda, bonf)) +
-    geom_hline(yintercept = -log10(bonf), linetype = "dashed", colour = "firebrick")
+  # BH over this generation's records, same rule as the endpoint figures. These
+  # scans are calibrated, so the cutoff -- if one exists -- is very conservative,
+  # and the title states how many records pass rather than implying a line.
+  bh <- bh_cutoff(d$pvalue)
+  p <- plot_manhattan(d, xlab = xlab,
+                      title = sprintf("Generation %d  (K = %d, lambda = %.3f)",
+                                      g, info$K, info$lambda),
+                      ylab = expression(-log[10] * italic(p))) +
+    labs(subtitle = if (bh$n_pass == 0L) "BH q < 0.05: none" else
+      sprintf("BH q < 0.05: %s records (p <= %.1e)", format(bh$n_pass, big.mark = ","), bh$cutoff))
+  if (bh$n_pass > 0L) p <- p + geom_hline(yintercept = -log10(bh$cutoff),
+                                          linetype = "dashed", colour = "firebrick")
+  p
 })
 
 ggpubr::ggarrange(plotlist = lfmm_gen_manhattan, ncol = 1)
@@ -10340,24 +10346,43 @@ cat(sprintf("%s: lambda %.3f, min calibrated p %.2e, %d at q < 0.05\n",
 
 ```{r lfmm_endpoint_manhattan}
 # Genome-wide view of the same fit, split into two figures so the raw and the
-# calibrated distributions can each be read on their own axis: the raw panels put
-# thousands of records above p = 1e-5 with no peak structure -- an even lift on every
-# chromosome, consistent with lambda 2.63 in both classes -- and the calibrated
-# panels put nothing there. Within a figure the two variant classes are stacked.
+# calibrated distributions can each be read on their own axis. The dashed line is the
+# BH threshold -- the rule the reference pipeline uses -- drawn at the largest p that
+# still has q < 0.05. On raw p that line is low and thousands of records sit above it;
+# on calibrated p nothing passes at all, so there is no line to draw.
 lfmm_ep_classes <- c("nonsnp", "snp")
+
+# BH is a step-up procedure, not a fixed cutoff: the line sits at the largest p whose
+# q-value (p.adjust(..., "BH")) is still below 0.05, so it depends on the distribution
+# in the panel. When nothing passes there is no line to draw, and the subtitle says so
+# rather than leaving a threshold that flags nothing unexplained.
+bh_cutoff <- function(p) {
+  p <- sort(p[is.finite(p)])
+  n <- length(p)
+  ok <- which(p <= seq_along(p) * 0.05 / n)
+  if (!length(ok)) return(list(n_pass = 0L, cutoff = NA_real_))
+  k <- max(ok)
+  list(n_pass = k, cutoff = p[k])
+}
 
 lfmm_ep_panel <- function(cl, col) {
   f <- file.path(lfmm_ep_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl))
   d <- fread(f, select = c("chrom", "pos", col))
   dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
   lab <- if (cl == "snp") "SNP" else "non-SNP"
-  # Bonferroni over the records actually fitted for this class, not a round number:
-  # 0.05 / 428,756 = 1.2e-7 and 0.05 / 1,780,133 = 2.8e-8
-  bonf <- 0.05 / nrow(dd)
-  plot_manhattan(dd, ylab = expression(-log[10] * italic(p)), title = lab) +
-    geom_hline(yintercept = -log10(bonf), linetype = "dashed", colour = "firebrick") +
-    labs(subtitle = sprintf("Bonferroni p = %.2e over %s tests",
-                            bonf, format(nrow(dd), big.mark = ",")))
+  bh <- bh_cutoff(dd$pvalue)
+  sub <- if (bh$n_pass == 0L) {
+    sprintf("BH q < 0.05: no record passes (%s tests)", format(nrow(dd), big.mark = ","))
+  } else {
+    sprintf("BH q < 0.05: %s records, cutoff p = %.2e",
+            format(bh$n_pass, big.mark = ","), bh$cutoff)
+  }
+  p <- plot_manhattan(dd, ylab = expression(-log[10] * italic(p)), title = lab) +
+    labs(subtitle = sub)
+  if (bh$n_pass > 0L) {
+    p <- p + geom_hline(yintercept = -log10(bh$cutoff), linetype = "dashed", colour = "firebrick")
+  }
+  p
 }
 
 # raw p, one figure
