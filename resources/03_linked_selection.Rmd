@@ -9982,10 +9982,16 @@ ggsave(paste0("../results/by-date/", today, "/vw_draws_mean_bio1.pdf"),
 ```
 
 ```{r vw_vs_bc}
-# The same 10,000 loci, two estimators: the Vw mixed model and Buffalo & Coop's
-# moment estimator (vw_fits_all_sites.csv, from the pilot bundle). Rank agreement
-# says whether they see the same biology; the ratio says whether they share a
-# scale, which on identical loci is a question about the estimator, not the data.
+# Two B&C estimates sit beside Vw here, and they answer different questions.
+#
+#   genome-wide B&C  every biallelic locus, standardised by the PLINK LD scalar
+#                    (s = 0.0278 from the rebuilt 5.7e9-pair table). The best B&C
+#                    number per site, but not the same loci Vw saw.
+#   same-locus B&C   Va_bc from the pilot bundle, computed on the identical 10,000
+#                    loci Vw was fitted to. Any difference here is the estimator.
+#
+# Vw is the mean over five independent panels with the between-panel SE, so the
+# comparison carries its own uncertainty rather than a single draw.
 vw_pilot_file <- local({
   cand <- c(list.files(file.path("..", "results"), pattern = "^vw_fits_all_sites\\.csv$",
                        recursive = TRUE, full.names = TRUE),
@@ -9996,79 +10002,115 @@ vw_pilot_file <- local({
 stopifnot(!is.na(vw_pilot_file))
 print(vw_pilot_file)
 
-vw_pilot <- fread(vw_pilot_file)[, .(site = as.integer(site), Va_bc, palpha_bc = palpha)]
-vw_bc <- merge(vw_draws_site, vw_pilot, by = "site")[is.finite(Va_bc) & is.finite(Vw)]
-vw_bc_ratio <- vw_bc[Vw > 0 & Va_bc > 0][, ratio := Va_bc / Vw]
-vw_bc_rho <- cor.test(vw_bc$Va_bc, vw_bc$Vw, method = "spearman")
+vw_plink_file <- local({
+  cand <- list.files(file.path("..", "results"), pattern = "^vw_plinks_site[0-9]+\\.csv$",
+                     recursive = TRUE, full.names = TRUE)
+  if (!length(cand)) NA_character_ else cand[which.max(file.mtime(cand))]
+})
+stopifnot(!is.na(vw_plink_file))
+vw_plink_dir <- dirname(vw_plink_file)
+print(vw_plink_dir)
 
-cat(sprintf("sites %d | rho %+.3f (p = %.1e) | median ratio %.0fx (%.0f-%.0f)\n",
-            nrow(vw_bc), vw_bc_rho$estimate, vw_bc_rho$p.value,
-            median(vw_bc_ratio$ratio), min(vw_bc_ratio$ratio), max(vw_bc_ratio$ratio)))
+vw_bc_genome <- list.files(vw_plink_dir, pattern = "^vw_plinks_site[0-9]+\\.csv$",
+                           full.names = TRUE) %>%
+  lapply(fread) %>%
+  bind_rows() %>%
+  filter(window == "base_to_first", is.finite(Va)) %>%
+  transmute(site = as.integer(site), Va_bc = Va)
+cat(sprintf("genome-wide B&C: %d sites, s = %.4f\n", nrow(vw_bc_genome),
+            fread(vw_plink_file)$s[1]))
 
-ggplot(vw_bc, aes(Va_bc, Vw)) +
+vw_pilot <- fread(vw_pilot_file)[, .(site = as.integer(site), Va_bc_same = Va_bc)]
+vw_bc <- Reduce(function(a, b) merge(a, b, by = "site"),
+                list(vw_draws_site[, .(site, Vw, se, bio1)], vw_bc_genome,
+                     vw_pilot))
+vw_bc <- vw_bc[is.finite(Vw) & is.finite(bio1)]
+
+# summary per arm, kept as data so the labels cannot drift from the numbers
+vw_bc_arm <- function(col, label) {
+  x <- vw_bc[is.finite(get(col))]
+  ct <- cor.test(x$Vw, x[[col]], method = "spearman")
+  rat <- x[get(col) > 0 & Vw > 0][, .(r = get(col) / Vw)]$r
+  data.table(arm = label, n = nrow(x), rho = ct$estimate, p = ct$p.value,
+             median_ratio = median(rat), lo = min(rat), hi = max(rat))
+}
+vw_bc_summary <- rbind(
+  vw_bc_arm("Va_bc", "genome-wide B&C"),
+  vw_bc_arm("Va_bc_same", "same 10k loci"))
+print(as.data.frame(vw_bc_summary), digits = 3)
+
+vw_bc_long <- rbind(
+  vw_bc[, .(site, Va_bc, Vw, se, bio1, arm = "genome-wide B&C  (PLINK s = 0.028)")],
+  vw_bc[, .(site, Va_bc = Va_bc_same, Vw, se, bio1, arm = "same 10k loci  (pilot panel)")])
+vw_bc_long[, arm := factor(arm, levels = unique(arm))]
+vw_bc_long[, ratio := Va_bc / Vw]
+
+ggplot(vw_bc_long[is.finite(Va_bc)], aes(Va_bc, Vw, colour = bio1)) +
   geom_errorbar(aes(ymin = Vw - se, ymax = Vw + se), width = 0, colour = "grey40") +
   geom_smooth(method = "lm", formula = y ~ x, colour = "black",
               fill = "grey70", alpha = 0.3, linewidth = 0.6) +
-  geom_point(aes(colour = bio1), size = 2.8) +
+  geom_point(size = 2.4) +
+  geom_text(data = vw_bc_summary[order(arm)],
+            aes(label = sprintf("n = %d, rho = %+.2f\nmedian ratio %.1fx", n, rho, median_ratio)),
+            x = Inf, y = Inf, hjust = 1.05, vjust = 1.25, inherit.aes = FALSE, size = 3.6) +
+  facet_wrap(~ arm, scales = "free_x") +
   scale_color_scico(palette = "berlin", guide = "none") +
-  annotate("text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.8,
-           label = sprintf("median ratio %.0fx", median(vw_bc_ratio$ratio))) +
   labs(x = expression(V[a] ~ "(Buffalo & Coop)"),
-       y = expression(V[w] ~ "(mixed model)"),
-       title = sprintf("n = %d, rho = %.2f, p = %.1e", nrow(vw_bc),
-                       vw_bc_rho$estimate, vw_bc_rho$p.value))
+       y = expression(V[w] ~ "(mixed model)"))
 
 ggsave(paste0("../results/by-date/", today, "/vw_vs_vabc_scatter.png"),
-       width = 7, height = 5.5, dpi = 150)
+       width = 11, height = 5.2, dpi = 150)
 ggsave(paste0("../results/by-date/", today, "/vw_vs_vabc_scatter.pdf"),
-       width = 7, height = 5.5, device = cairo_pdf)
+       width = 11, height = 5.2, device = cairo_pdf)
 
-ggplot(vw_bc_ratio, aes(ratio)) +
-  geom_histogram(fill = "grey35", colour = "white", bins = 15) +
-  geom_vline(xintercept = median(vw_bc_ratio$ratio), linetype = "dashed") +
+ggplot(vw_bc_long[is.finite(ratio) & ratio > 0], aes(ratio, fill = arm)) +
+  geom_histogram(bins = 18, colour = "white", alpha = 0.75, position = "identity") +
+  geom_vline(data = vw_bc_summary, aes(xintercept = median_ratio), linetype = "dashed") +
   scale_x_log10() +
-  labs(x = expression(V[a] / V[w]), y = "Sites",
-       title = sprintf("median %.0fx, range %.0f-%.0f",
-                       median(vw_bc_ratio$ratio),
-                       min(vw_bc_ratio$ratio), max(vw_bc_ratio$ratio)))
+  scale_fill_manual(values = c("grey35", "firebrick"), name = NULL) +
+  labs(x = expression(V[a] / V[w]), y = "Sites") +
+  theme(legend.position = "bottom")
 
 ggsave(paste0("../results/by-date/", today, "/vw_vabc_ratio.png"),
-       width = 7, height = 5.5, dpi = 150)
+       width = 7.5, height = 5.5, dpi = 150)
 ggsave(paste0("../results/by-date/", today, "/vw_vabc_ratio.pdf"),
-       width = 7, height = 5.5, device = cairo_pdf)
+       width = 7.5, height = 5.5, device = cairo_pdf)
 ```
 
 ```{r vw_vs_bc_bio1}
-# The same comparison against temperature, side by side: if the two estimators
-# rank sites alike, both slopes should point the same way, and the difference in
-# their strength is what using the noisy one costs.
-vw_bc_long <- rbind(
-  vw_bc[, .(site, bio1, estimate = "Vw", value = Vw)],
-  vw_bc[, .(site, bio1, estimate = "Va (B&C)", value = Va_bc)])
-vw_bc_long[, estimate := factor(estimate, levels = c("Vw", "Va (B&C)"))]
+# The same comparison against temperature, one panel per estimate. If they rank
+# sites alike the slopes point the same way; the difference in steepness is what
+# using the noisier estimate costs.
+vw_bc_bio <- rbind(
+  vw_bc_long[, .(site, bio1, value = Va_bc, est = paste0(arm, "  (Va)"), se = NA_real_)],
+  vw_bc_long[, .(site, bio1, value = Vw, est = "Vw  (mixed model)", se = se)])
+vw_bc_bio <- vw_bc_bio[is.finite(value)]
+vw_bc_bio[, est := factor(est, levels = c("Vw  (mixed model)",
+                                          "genome-wide B&C  (PLINK s = 0.028)  (Va)",
+                                          "same 10k loci  (pilot panel)  (Va)"))]
 
-vw_bc_label <- vw_bc_long[, {
+vw_bc_bio_label <- vw_bc_bio[, {
   ct <- suppressWarnings(cor.test(bio1, value, method = "spearman"))
   .(label = sprintf("rho = %+.2f, p = %.3f", ct$estimate, ct$p.value))
-}, by = estimate]
+}, by = est]
 
-ggplot(vw_bc_long, aes(bio1, value)) +
+ggplot(vw_bc_bio, aes(bio1, value)) +
   geom_smooth(method = "lm", formula = y ~ x, colour = "black",
               fill = "grey70", alpha = 0.3, linewidth = 0.6) +
-  geom_point(aes(colour = bio1), size = 2.4) +
-  geom_text(data = vw_bc_label, aes(label = label), x = -Inf, y = Inf,
-            hjust = -0.06, vjust = 1.6, inherit.aes = FALSE, size = 4.6) +
-  facet_wrap(~ estimate, scales = "free_y") +
+  geom_point(aes(colour = bio1), size = 2.2) +
+  geom_text(data = vw_bc_bio_label, aes(label = label), x = -Inf, y = Inf,
+            hjust = -0.06, vjust = 1.6, inherit.aes = FALSE, size = 3.4) +
+  facet_wrap(~ est, scales = "free_y", nrow = 1) +
   scale_color_scico(palette = "berlin", guide = "none") +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = "Estimate")
 
 ggsave(paste0("../results/by-date/", today, "/vw_and_vabc_bio1.png"),
-       width = 10, height = 5, dpi = 150)
+       width = 13, height = 4.6, dpi = 150)
 ggsave(paste0("../results/by-date/", today, "/vw_and_vabc_bio1.pdf"),
-       width = 10, height = 5, device = cairo_pdf)
+       width = 13, height = 4.6, device = cairo_pdf)
 
-fwrite(vw_bc_ratio[order(site), .(site, Vw, se, Va_bc, ratio, bio1)],
+fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
        paste0("../results/by-date/", today, "/vw_vs_vabc_table.csv"))
 ```
 

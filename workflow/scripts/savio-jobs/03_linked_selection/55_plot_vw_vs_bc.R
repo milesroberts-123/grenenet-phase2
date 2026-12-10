@@ -1,25 +1,29 @@
 #!/usr/bin/env Rscript
 
-# Vw against the Buffalo & Coop estimate on the same loci.
+# Vw against the Buffalo & Coop estimate, in two forms.
 #
-# Both estimators see the same 10,000-locus panel per site, so any difference between
-# them is the estimator, not the data. Vw comes from the five-draw table (mean +/- SE
-# across panels); Va_bc comes from the pilot bundle, which computed it on the identical
-# loci.
+# (a) genome-wide B&C. Va from 42_vw_site_va_plink_s.R: every biallelic locus,
+#     standardised by the PLINK LD scalar s (0.0278 from the rebuilt 5.7e9-pair
+#     table). This is the best available B&C estimate per site, but it does not see
+#     the same loci as Vw.
+# (b) same-locus B&C. Va_bc from the pilot bundle, computed on the identical 10,000
+#     loci Vw was fitted to. Any difference here is the estimator alone.
 #
-# Produces three figures:
-#   vw_vs_vabc_scatter  rank agreement and the median ratio
-#   vw_vabc_ratio       distribution of Va_bc / Vw on a log scale
-#   vw_and_vabc_bio1    both estimates against mean annual temperature
+# Vw is the mean over five independent 10k panels, with the between-panel SE.
 #
-# Usage: Rscript 55_plot_vw_vs_bc.R <vw_draws.csv> <vw_fits_all_sites.csv> <out_dir>
+# Produces:
+#   vw_vs_vabc_scatter   two panels, (a) genome-wide and (b) same loci
+#   vw_vabc_ratio        Va_bc / Vw on a log scale, one row per comparison
+#   vw_and_vabc_bio1     both estimates against mean annual temperature
+#
+# Usage: Rscript 55_plot_vw_vs_bc.R <vw_draws.csv> <bc_genomewide_dir> <pilot_fits.csv> <out_dir>
 
 suppressPackageStartupMessages({
   library(data.table); library(dplyr); library(ggplot2); library(scico); library(patchwork)
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-draws_csv <- args[1]; fits_csv <- args[2]; out_dir <- args[3]
+draws_csv <- args[1]; bc_dir <- args[2]; fits_csv <- args[3]; out_dir <- args[4]
 
 THEME <- theme_minimal() +
   theme(text = element_text(size = 16, family = "Helvetica", colour = "black"),
@@ -30,67 +34,93 @@ THEME <- theme_minimal() +
 
 d <- fread(draws_csv)[is.finite(Vw_est)]
 w <- d[, .(n = .N, Vw = mean(Vw_est), sd = sd(Vw_est)), by = site][, se := sd / sqrt(n)]
-bc <- fread(fits_csv)[, .(site, Va_bc, Ne_bc, palpha, bio1)]
 
-# keep every site with finite estimates: the two near-zero Vw sites are the cold end of
-# the gradient, and dropping them for the sake of a ratio truncates the correlation
-m <- merge(w, bc, by = "site")[is.finite(Va_bc) & is.finite(Vw)]
-mr <- m[Vw > 0 & Va_bc > 0]          # ratio only where both are positive
-mr[, ratio := Va_bc / Vw]
-cat(sprintf("sites: %d (ratio from %d)   median ratio %.1f   range %.1f to %.0f\n",
-            nrow(m), nrow(mr), median(mr$ratio), min(mr$ratio), max(mr$ratio)))
+# (a) genome-wide B&C, base -> first generation
+files <- list.files(bc_dir, pattern = "^vw_plinks_site[0-9]+\\.csv$", full.names = TRUE)
+bc <- rbindlist(lapply(files, fread))[window == "base_to_first" &
+                                         is.finite(Va)][, .(site = as.integer(site), Va_bc = Va)]
+cat("genome-wide B&C:", nrow(bc), "sites, s =", signif(unique(rbindlist(lapply(files, fread))$s), 4), "\n")
 
-rho <- cor.test(m$Va_bc, m$Vw, method = "spearman")
-cat(sprintf("spearman rho = %+.3f  p = %.2e\n", rho$estimate, rho$p.value))
+# (b) same-locus B&C from the pilot
+pilot <- fread(fits_csv)[, .(site = as.integer(site), Va_bc_same = Va_bc, bio1)]
+
+clim <- pilot[, .(site, bio1)]
+m <- merge(merge(w, bc, by = "site"), pilot[, .(site, Va_bc_same)], by = "site")
+m <- merge(m, clim, by = "site")
+m <- m[is.finite(Vw)]
+
+summarise_arm <- function(col, label) {
+  x <- m[is.finite(get(col)) & is.finite(Vw)]
+  ct <- cor.test(x$Vw, x[[col]], method = "spearman")
+  xr <- x[get(col) > 0 & Vw > 0]
+  rat <- xr[[col]] / xr$Vw
+  data.table(arm = label, n = nrow(x), rho = ct$estimate, p = ct$p.value,
+             median_ratio = median(rat), n_ratio = length(rat),
+             lo = min(rat), hi = max(rat))
+}
+s1 <- summarise_arm("Va_bc", "genome-wide B&C")
+s2 <- summarise_arm("Va_bc_same", "same-locus B&C")
+print(rbind(s1, s2))
 
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
-# --- scatter ---------------------------------------------------------------
-p1 <- ggplot(m, aes(Va_bc, Vw, colour = bio1)) +
-  geom_errorbar(aes(ymin = Vw - se, ymax = Vw + se), width = 0, colour = "grey40") +
-  geom_point(size = 2.8) +
-  geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3) +
-  scale_colour_scico(palette = "berlin", guide = "none") +
-  annotate("text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.8, size = 4.6,
-           label = sprintf("median ratio %.0fx", median(mr$ratio))) +
-  labs(x = expression(V[a]~"(Buffalo & Coop)"), y = expression(V[w]~"(mixed model)"),
-       title = sprintf("n = %d, rho = %.2f, p = %.1e", nrow(m), rho$estimate, rho$p.value)) +
-  THEME
-ggsave(file.path(out_dir, "vw_vs_vabc_scatter.png"), p1, width = 7, height = 5.5, dpi = 150)
-ggsave(file.path(out_dir, "vw_vs_vabc_scatter.pdf"), p1, width = 7, height = 5.5, device = cairo_pdf)
+# --- scatter, two panels ---------------------------------------------------
+m_long <- rbind(
+  m[, .(site, Va_bc, Vw, se, bio1, arm = "genome-wide B&C\n(PLINK s = 0.028)")],
+  m[, .(site, Va_bc = Va_bc_same, Vw, se, bio1, arm = "same 10k loci\n(pilot panel)")])
+m_long[, arm := factor(arm, levels = unique(arm))]
+lab <- rbind(s1[, .(arm = "genome-wide B&C\n(PLINK s = 0.028)",
+                    label = sprintf("n = %d, rho = %+.2f\nmedian ratio %.1fx", n, rho, median_ratio))],
+             s2[, .(arm = "same 10k loci\n(pilot panel)",
+                    label = sprintf("n = %d, rho = %+.2f\nmedian ratio %.0fx", n, rho, median_ratio))])
 
-# --- ratio -----------------------------------------------------------------
-p2 <- ggplot(mr, aes(ratio)) +
-  geom_histogram(fill = "grey35", colour = "white", bins = 15) +
-  geom_vline(xintercept = median(mr$ratio), linetype = "dashed") +
-  scale_x_log10() +
-  labs(x = expression(V[a]~"/"~V[w]), y = "Sites",
-       title = sprintf("median %.0fx, range %.0f-%.0f", median(mr$ratio), min(mr$ratio), max(mr$ratio))) +
+p1 <- ggplot(m_long[is.finite(Va_bc)], aes(Va_bc, Vw, colour = bio1)) +
+  geom_errorbar(aes(ymin = Vw - se, ymax = Vw + se), width = 0, colour = "grey40") +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3) +
+  geom_point(size = 2.4) +
+  geom_text(data = lab, aes(label = label), x = Inf, y = Inf, hjust = 1.05, vjust = 1.25,
+            inherit.aes = FALSE, size = 3.6) +
+  facet_wrap(~ arm, scales = "free_x") +
+  scale_colour_scico(palette = "berlin", guide = "none") +
+  labs(x = expression(V[a]~"(Buffalo & Coop)"), y = expression(V[w]~"(mixed model)")) +
   THEME
-ggsave(file.path(out_dir, "vw_vabc_ratio.png"), p2, width = 7, height = 5.5, dpi = 150)
-ggsave(file.path(out_dir, "vw_vabc_ratio.pdf"), p2, width = 7, height = 5.5, device = cairo_pdf)
+
+ggsave(file.path(out_dir, "vw_vs_vabc_scatter.png"), p1, width = 11, height = 5.2, dpi = 150)
+ggsave(file.path(out_dir, "vw_vs_vabc_scatter.pdf"), p1, width = 11, height = 5.2, device = cairo_pdf)
+
+# --- ratio distribution ----------------------------------------------------
+r <- m_long[is.finite(Va_bc) & Va_bc > 0 & Vw > 0]
+r[, ratio := Va_bc / Vw]
+p2 <- ggplot(r, aes(ratio, fill = arm)) +
+  geom_histogram(bins = 18, colour = "white", alpha = 0.75, position = "identity") +
+  geom_vline(xintercept = c(s1$median_ratio, s2$median_ratio), linetype = "dashed") +
+  scale_x_log10() +
+  scale_fill_manual(values = c("grey35", "firebrick"), name = NULL) +
+  labs(x = expression(V[a] / V[w]), y = "Sites") +
+  THEME + theme(legend.position = "bottom")
+ggsave(file.path(out_dir, "vw_vabc_ratio.png"), p2, width = 7.5, height = 5.5, dpi = 150)
+ggsave(file.path(out_dir, "vw_vabc_ratio.pdf"), p2, width = 7.5, height = 5.5, device = cairo_pdf)
 
 # --- both against temperature ---------------------------------------------
-long <- rbind(
-  data.table(site = m$site, bio1 = m$bio1, estimate = "Vw", value = m$Vw),
-  data.table(site = m$site, bio1 = m$bio1, estimate = "Va (B&C)", value = m$Va_bc))
-long[, estimate := factor(estimate, levels = c("Vw", "Va (B&C)"))]
-lab <- long[, .(label = sprintf("rho = %+.2f, p = %.3f",
-                                cor.test(bio1, value, method = "spearman")$estimate,
-                                cor.test(bio1, value, method = "spearman")$p.value)),
-             by = estimate]
-p3 <- ggplot(long, aes(bio1, value, colour = bio1)) +
-  geom_point(size = 2.4) +
+bio_long <- rbind(m_long[, .(site, bio1, value = Va_bc, est = paste(arm, "(Va)"), se = NA_real_)],
+                  m_long[, .(site, bio1, value = Vw, est = "Vw", se = se)])
+bio_long <- bio_long[is.finite(value)]
+bio_long[, est := factor(est, levels = c("Vw", "genome-wide B&C\n(PLINK s = 0.028) (Va)",
+                                         "same 10k loci\n(pilot panel) (Va)"))]
+bl <- bio_long[, { ct <- suppressWarnings(cor.test(bio1, value, method = "spearman"))
+  .(label = sprintf("rho = %+.2f, p = %.3f", ct$estimate, ct$p.value)) }, by = est]
+p3 <- ggplot(bio_long, aes(bio1, value)) +
   geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3) +
-  geom_text(data = lab, aes(label = label), x = -Inf, y = Inf, hjust = -0.06, vjust = 1.6,
-            inherit.aes = FALSE, size = 4.6) +
-  facet_wrap(~ estimate, scales = "free_y") +
+  geom_point(aes(colour = bio1), size = 2.2) +
+  geom_text(data = bl, aes(label = label), x = -Inf, y = Inf, hjust = -0.06, vjust = 1.6,
+            inherit.aes = FALSE, size = 3.4) +
+  facet_wrap(~ est, scales = "free_y", nrow = 1) +
   scale_colour_scico(palette = "berlin", guide = "none") +
-  labs(x = "Mean annual temperature (°C)", y = "Estimate") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"), y = "Estimate") +
   THEME
-ggsave(file.path(out_dir, "vw_and_vabc_bio1.png"), p3, width = 10, height = 5, dpi = 150)
-ggsave(file.path(out_dir, "vw_and_vabc_bio1.pdf"), p3, width = 10, height = 5, device = cairo_pdf)
+ggsave(file.path(out_dir, "vw_and_vabc_bio1.png"), p3, width = 13, height = 4.6, dpi = 150)
+ggsave(file.path(out_dir, "vw_and_vabc_bio1.pdf"), p3, width = 13, height = 4.6, device = cairo_pdf)
 
-fwrite(m[order(site), .(site, Vw, se, Va_bc, ratio = Va_bc / Vw, palpha, bio1)],
+fwrite(m[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
        file.path(out_dir, "vw_vs_vabc_table.csv"))
 cat("wrote figures to", out_dir, "\n")
