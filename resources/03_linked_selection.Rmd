@@ -10500,60 +10500,134 @@ ms_climate <- local({
 })
 ```
 
+```{r ms_theme}
+# The manuscript figures are drawn at 174 mm with 7 pt Helvetica, the journal's own
+# specification, not the notebook's 16 pt screen theme. This section is the last in the
+# document, so setting the theme here affects nothing that runs earlier.
+theme_set(theme_minimal(base_size = 7) +
+  theme(text = element_text(family = "Helvetica", colour = "black", size = 7),
+        axis.text = element_text(colour = "black", size = 6),
+        axis.title = element_text(size = 7),
+        legend.title = element_text(size = 6.5),
+        legend.text = element_text(size = 6),
+        strip.text = element_text(colour = "black", size = 7),
+        panel.grid.minor = element_blank(),
+        panel.grid.major = element_line(colour = "grey92", linewidth = 0.15),
+        plot.margin = margin(2, 2, 2, 2)))
+```
+
 ## Figure 1 — the experiment and linked selection
 
-```{r ms_fig1_gt}
-# Panel D: genome-wide |G(t)| per site against its sign-permutation null. The point
-# estimates and the permutations label the same pooled variant set differently
-# (sv_snp_smallindel vs smallindel_sv_snp); that mismatch is in the tables, not here.
+```{r ms_fig1_cde}
+# Figure 1 C-E, drawn the way the manuscript draws them: 30 site slots ordered cold to
+# warm, each with its own 0-5 year axis, and one row per panel. C allele frequency,
+# D |G(t)| with its permutation null, E convergence among replicate plots.
+# slots are the sites that were actually sequenced, not every row of the climate
+# table: sites_clim.csv also lists candidate gardens that never entered the experiment
+ms_exp_sites <- sort(unique(as.integer(sub("_.*", "", names(fread("manuscript/af_subset.csv"))))))
+ms_slot <- ms_sites[site %in% ms_exp_sites][, .(site, slot = seq_len(.N), bio1)]
+stopifnot(nrow(ms_slot) == length(ms_exp_sites))
+cat(sprintf("Figure 1 slots: %d sites, %.1f to %.1f C\n",
+            nrow(ms_slot), min(ms_slot$bio1), max(ms_slot$bio1)))
+ms_x <- function(d) d[, x := slot + (gen - 1) * 0.17]
+
+## ---- C: allele trajectories ------------------------------------------------
+af  <- fread("manuscript/af_subset.csv")
+idx <- fread("manuscript/af_subset_index.csv")
+pool <- names(af)
+af_long <- data.table(variant = rep(seq_len(nrow(af)), each = ncol(af)),
+                      pool = rep(pool, times = nrow(af)),
+                      p = as.numeric(as.matrix(af)))
+af_long[, `:=`(site = as.integer(sub("_.*", "", pool)),
+               gen = as.integer(sub("^[0-9]+_([0-9]+)_.*", "\\1", pool)))]
+af_site <- af_long[, .(p = mean(p, na.rm = TRUE)), by = .(site, gen, variant)]
+af_site <- merge(af_site, ms_slot, by = "site")
+af_site <- ms_x(af_site)
+# year 0 is the founder frequency of that same allele: prepend it so every trajectory
+# starts at the seed mix and the panel is continuous from year 0
+af_zero <- rbindlist(lapply(seq_len(nrow(ms_slot)), function(k) {
+  data.table(site = ms_slot$site[k], slot = ms_slot$slot[k], gen = 0L,
+             variant = seq_len(nrow(af)), p = idx$p0, bio1 = ms_slot$bio1[k])
+}))
+af_zero <- ms_x(af_zero)
+
+## ---- D: linked selection ---------------------------------------------------
 gt_obs <- fread(ms_find("^gt_point_estimates_kmate\\.tsv$"))[
   class == "sv_snp_smallindel" & is.finite(gt_abs)]
 gt_perm <- fread(ms_find("^gt_perms_kmate\\.tsv$"),
                  select = c("gen", "site", "rep", "perm", "gt_abs", "class"))[
                    class == "smallindel_sv_snp" & is.finite(gt_abs)]
+gt_rep  <- ms_x(merge(gt_obs, ms_slot, by = "site"))
+gt_mean <- ms_x(merge(gt_obs[, .(gt_abs = mean(gt_abs)), by = .(site, gen)], ms_slot, by = "site"))
+gt_null <- ms_x(merge(gt_perm[, .(gt_abs = mean(gt_abs)), by = .(site, gen, perm)][
+  , .(gt_abs = mean(gt_abs)), by = .(site, gen)], ms_slot, by = "site"))
 
-ms_gt <- merge(gt_obs[, .(gt_abs = mean(gt_abs), reps = uniqueN(rep)), by = .(site, gen)],
-               ms_sites, by = "site")
-# the null is the distribution of the SITE MEAN, so average the replicates within each
-# permutation before taking quantiles -- pooling replicates instead would describe a
-# single plot, not the statistic plotted
-ms_null <- gt_perm[, .(gt_abs = mean(gt_abs)), by = .(site, gen, perm)][
-  , .(null975 = quantile(gt_abs, 0.975)), by = .(site, gen)]
-ms_null_band <- ms_null[, .(lo = min(null975), hi = max(null975)), by = gen]
-cat(sprintf("G(t): %d sites, %d generations, %d permutation draws\n",
-            uniqueN(ms_gt$site), uniqueN(ms_gt$gen), uniqueN(gt_perm$perm)))
+## ---- E: convergence --------------------------------------------------------
+conv <- fread(ms_find("^convergence_correlation_wn_env_kmate\\.tsv$"))[
+  , .(site, gen, conv = conv_cor_numer / conv_cor_denom)][is.finite(conv)]
+conv <- ms_x(merge(conv, ms_slot, by = "site"))
+conv_mean <- conv[, .(conv = mean(conv)), by = .(site, gen, slot, bio1, x)]
 
-ggplot(ms_gt, aes(gen, gt_abs, group = site, colour = bio1)) +
-  geom_ribbon(data = ms_null_band, aes(x = gen, ymin = lo, ymax = hi),
-              inherit.aes = FALSE, fill = "grey88", colour = NA) +
-  geom_line(linewidth = 0.4, alpha = 0.8) +
-  geom_point(size = 1.2) +
-  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
-                         midpoint = median(ms_sites$bio1),
-                         name = expression("Temperature (" * degree * "C)")) +
-  scale_x_continuous(breaks = 1:5) +
-  labs(x = "Generation", y = expression("|" * G(t) * "|"),
-       )
+## ---- the three rows -------------------------------------------------------
+ms_row <- function(p, tag, ylab_text) p +
+  labs(x = NULL, y = ylab_text, tag = tag) +
+  theme(plot.tag = element_text(face = "bold", size = 8),
+        plot.tag.position = c(0.005, 0.98),
+        axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
 
-ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_gt.png"),
-       width = 7, height = 4, dpi = 150)
-```
+p_c <- ms_row(ggplot(af_site, aes(x, p, group = interaction(site, variant), colour = bio1)) +
+    geom_line(data = af_zero, aes(x, p, group = interaction(site, variant)),
+              linewidth = 0.12, alpha = 0.55) +
+    geom_line(linewidth = 0.12, alpha = 0.55) +
+    scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                           midpoint = median(ms_slot$bio1), guide = "none") +
+    scale_x_continuous(expand = c(0.004, 0.004)) + coord_cartesian(ylim = c(0, 1)),
+  "C", "Allele frequency")
 
-```{r ms_fig1_convergence}
-# Panel E: convergence of allele-frequency change among replicate plots, one heatmap
-# cell per site x generation, sites ordered cold -> warm.
-ms_conv <- fread(ms_find("^convergence_correlation_wn_env_kmate\\.tsv$"))[
-  , .(site, gen, conv = conv_cor_numer / conv_cor_denom)]
-ms_conv <- merge(ms_conv, ms_sites, by = "site")[is.finite(conv)]
+p_d <- ms_row(ggplot() +
+    geom_line(data = gt_null, aes(x, gt_abs, group = site), colour = "grey80", linewidth = 0.12) +
+    geom_line(data = gt_rep, aes(x, gt_abs, group = interaction(site, rep), colour = bio1),
+              linewidth = 0.12, alpha = 0.5) +
+    geom_line(data = gt_mean, aes(x, gt_abs, group = site, colour = bio1), linewidth = 0.4) +
+    scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                           midpoint = median(ms_slot$bio1), guide = "none") +
+    scale_x_continuous(expand = c(0.004, 0.004)) + coord_cartesian(ylim = c(0, 0.6)),
+  "D", expression("|" * G(t) * "|"))
 
-ggplot(ms_conv, aes(gen, site_f, fill = conv)) +
-  geom_tile() +
-  scale_fill_scico(palette = "bilbao", name = "convergence\ncorrelation") +
-  scale_x_continuous(breaks = 1:5, expand = c(0, 0)) +
-  labs(x = "Generation", y = "Site (cold to warm)")
+p_e <- ms_row(ggplot(conv, aes(x, conv, colour = bio1)) +
+    geom_hline(yintercept = 0, colour = "grey90", linewidth = 0.15) +
+    geom_point(size = 0.35, alpha = 0.75) +
+    geom_line(data = conv_mean, aes(x, conv, group = site), linewidth = 0.3) +
+    scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                           midpoint = median(ms_slot$bio1), guide = "none") +
+    scale_x_continuous(expand = c(0.004, 0.004)) + coord_cartesian(ylim = c(0, 0.8)),
+  "E", expression(C[x]))
 
-ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_convergence.png"),
-       width = 7, height = 5, dpi = 150)
+p_strip <- ggplot(ms_slot, aes(slot, 1, fill = bio1)) +
+  geom_tile(width = 1) +
+  geom_text(aes(label = sprintf("%.0f", bio1)), size = 5 / .pt, colour = "white") +
+  scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                       midpoint = median(ms_slot$bio1),
+                       name = expression("Mean annual temperature (" * degree * "C)"),
+                       guide = guide_colourbar(direction = "horizontal",
+                                               barwidth = unit(45, "mm"),
+                                               barheight = unit(2.5, "mm"),
+                                               title.position = "top")) +
+  scale_x_continuous(expand = c(0.004, 0.004)) +
+  labs(x = expression("Sites ordered by mean annual temperature (" * degree * "C)"), y = NULL) +
+  theme(legend.position = "bottom", legend.justification = "centre") +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(),
+        panel.grid = element_blank(), axis.text.x = element_blank(),
+        axis.ticks.x = element_blank())
+
+ms_fig1 <- p_c / p_d / p_e / p_strip +
+  plot_layout(heights = c(1.25, 1.15, 1.0, 0.12))
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_CDE.pdf"),
+       ms_fig1, width = 6.85, height = 5.2, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_CDE.png"),
+       ms_fig1, width = 6.85, height = 5.2, dpi = 300)
 ```
 
 ## Figure 2 — fluctuating selection
