@@ -10444,3 +10444,286 @@ ggsave(paste0("../results/by-date/", today, "/lfmm_endpoint_manhattan_gif.pdf"),
        width = 11, height = 7, device = cairo_pdf)
 ```
 `
+
+# Manuscript figures (my data only)
+
+```{r ms_setup}
+# Inputs shared by every manuscript chunk: one site table ordered cold -> warm, a
+# resolver for result tables, and the corrected increment covariance matrix. Nothing
+# here reaches into Drive -- the small site and diversity tables were copied into
+# resources/manuscript/ so the notebook is self-contained.
+ms_sites <- local({
+  sc <- fread("manuscript/sites_clim.csv")
+  # bio1 in sites_clim.csv is in tenths of a degree (range 10-200), so it is
+  # divided by ten here to give degrees Celsius everywhere downstream
+  data.table(site = as.integer(sc$SITE_CODE), bio1 = as.numeric(sc$bio1) / 10,
+             lon = as.numeric(sc$LONGITUDE), lat = as.numeric(sc$LATITUDE))
+})[is.finite(site) & is.finite(bio1)]
+setorder(ms_sites, bio1)
+ms_sites[, site_f := factor(site, levels = site)]
+
+# results live in ../results/<date>/ on the cluster and in dated folders here; the
+# yearly climate table exists only in the home clone, so that path is searched too
+ms_find <- function(pattern, dirs = c(file.path("..", "results"), file.path("..", "data"),
+                                      path.expand("~/moi_lab_projects/grenenet-phase2/data"))) {
+  cand <- unlist(lapply(dirs, function(d)
+    if (dir.exists(d)) list.files(d, pattern = pattern, recursive = TRUE, full.names = TRUE) else character()))
+  cand <- cand[file.exists(cand)]
+  if (!length(cand)) NA_character_ else cand[which.max(file.mtime(cand))]
+}
+
+ms_cov_file <- ms_find("increment_covariances_kmate_corrected\\.tsv$")
+stopifnot(!is.na(ms_cov_file))
+ms_cov <- local({
+  d <- fread(ms_cov_file)
+  m <- as.matrix(d[, -1]); rownames(m) <- d[[1]]; colnames(m) <- names(d)[-1]
+  m
+})
+ms_ints <- local({
+  dt <- data.table(interval = rownames(ms_cov))
+  p <- tstrsplit(dt$interval, "_")
+  dt[, `:=`(site = as.integer(p[[1]]), rep = as.integer(p[[3]]))]
+  dt[, c("gen_a", "gen_b") := tstrsplit(p[[2]], "-", fixed = TRUE, type.convert = TRUE)]
+  dt[, dt := gen_b - gen_a]
+  dt
+})
+
+# generation g is the field season of year 2017 + g, the same convention the LFMM
+# scripts use
+ms_climate <- local({
+  f <- ms_find("^climate_sites_yearly\\.rda$")
+  stopifnot(!is.na(f))
+  e <- new.env(); load(f, envir = e)
+  as.data.table(get(ls(e)[1], envir = e))[, .(site = as.integer(site),
+                                              gen = as.integer(year) - 2017L,
+                                              bio1 = as.numeric(bio1))][is.finite(bio1)]
+})
+```
+
+## Figure 1 — the experiment and linked selection
+
+```{r ms_fig1_gt}
+# Panel D: genome-wide |G(t)| per site against its sign-permutation null. The point
+# estimates and the permutations label the same pooled variant set differently
+# (sv_snp_smallindel vs smallindel_sv_snp); that mismatch is in the tables, not here.
+gt_obs <- fread(ms_find("^gt_point_estimates_kmate\\.tsv$"))[
+  class == "sv_snp_smallindel" & is.finite(gt_abs)]
+gt_perm <- fread(ms_find("^gt_perms_kmate\\.tsv$"),
+                 select = c("gen", "site", "rep", "perm", "gt_abs", "class"))[
+                   class == "smallindel_sv_snp" & is.finite(gt_abs)]
+
+ms_gt <- merge(gt_obs[, .(gt_abs = mean(gt_abs), reps = uniqueN(rep)), by = .(site, gen)],
+               ms_sites, by = "site")
+# the null is the distribution of the SITE MEAN, so average the replicates within each
+# permutation before taking quantiles -- pooling replicates instead would describe a
+# single plot, not the statistic plotted
+ms_null <- gt_perm[, .(gt_abs = mean(gt_abs)), by = .(site, gen, perm)][
+  , .(null975 = quantile(gt_abs, 0.975)), by = .(site, gen)]
+ms_null_band <- ms_null[, .(lo = min(null975), hi = max(null975)), by = gen]
+cat(sprintf("G(t): %d sites, %d generations, %d permutation draws\n",
+            uniqueN(ms_gt$site), uniqueN(ms_gt$gen), uniqueN(gt_perm$perm)))
+
+ggplot(ms_gt, aes(gen, gt_abs, group = site, colour = bio1)) +
+  geom_ribbon(data = ms_null_band, aes(x = gen, ymin = lo, ymax = hi),
+              inherit.aes = FALSE, fill = "grey88", colour = NA) +
+  geom_line(linewidth = 0.4, alpha = 0.8) +
+  geom_point(size = 1.2) +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1),
+                         name = expression("Temperature (" * degree * "C)")) +
+  scale_x_continuous(breaks = 1:5) +
+  labs(x = "Generation", y = expression("|" * G(t) * "|"),
+       )
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_gt.png"),
+       width = 7, height = 4, dpi = 150)
+```
+
+```{r ms_fig1_convergence}
+# Panel E: convergence of allele-frequency change among replicate plots, one heatmap
+# cell per site x generation, sites ordered cold -> warm.
+ms_conv <- fread(ms_find("^convergence_correlation_wn_env_kmate\\.tsv$"))[
+  , .(site, gen, conv = conv_cor_numer / conv_cor_denom)]
+ms_conv <- merge(ms_conv, ms_sites, by = "site")[is.finite(conv)]
+
+ggplot(ms_conv, aes(gen, site_f, fill = conv)) +
+  geom_tile() +
+  scale_fill_scico(palette = "bilbao", name = "convergence\ncorrelation") +
+  scale_x_continuous(breaks = 1:5, expand = c(0, 0)) +
+  labs(x = "Generation", y = "Site (cold to warm)")
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig1_convergence.png"),
+       width = 7, height = 5, dpi = 150)
+```
+
+## Figure 2 — fluctuating selection
+
+```{r ms_fig2_anomalies}
+# Panel B: temperature anomaly per site and year -- that year's bio1 minus the site's
+# own mean. This is the driver the covariance panels are tested against.
+ms_anom <- ms_climate[, .(gen, anomaly = bio1 - mean(bio1)), by = site]
+ms_anom <- merge(ms_anom, ms_sites, by = "site")
+
+ggplot(ms_anom, aes(gen, site_f, fill = anomaly)) +
+  geom_tile() +
+  scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                       name = expression("Anomaly (" * degree * "C)")) +
+  scale_x_continuous(breaks = sort(unique(ms_anom$gen)), expand = c(0, 0)) +
+  labs(x = "Generation", y = "Site (cold to warm)")
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig2_anomalies.png"),
+       width = 7, height = 5, dpi = 150)
+```
+
+```{r ms_fig2_pairs}
+# Shared construction for panels C and D: every pair of single-generation intervals at
+# a site, with the covariance of their frequency change across variants, the variances,
+# and the temperature difference between the two years. same_plot = TRUE takes the two
+# intervals from one plot; FALSE takes them from different plots of the site.
+ms_cor_pairs <- function(same_plot) {
+  k <- which(upper.tri(ms_cov), arr.ind = TRUE)
+  i <- k[, 1]; j <- k[, 2]
+  a <- ms_ints[i]; b <- ms_ints[j]
+  keep <- a$site == b$site & a$dt == 1 & b$dt == 1 & a$gen_a != b$gen_a &
+    (if (same_plot) a$rep == b$rep else a$rep != b$rep)
+  d <- data.table(site = a$site[keep], gen_i = a$gen_a[keep], gen_j = b$gen_a[keep],
+                  cov = ms_cov[cbind(i[keep], j[keep])],
+                  var_i = diag(ms_cov)[i[keep]], var_j = diag(ms_cov)[j[keep]])
+  d <- merge(d, ms_climate[, .(site, gen, bio1_i = bio1)], by.x = c("site", "gen_i"),
+             by.y = c("site", "gen"))
+  d <- merge(d, ms_climate[, .(site, gen, bio1_j = bio1)], by.x = c("site", "gen_j"),
+             by.y = c("site", "gen"))
+  d[, `:=`(dT = bio1_j - bio1_i, cor = cov / sqrt(var_i * var_j))]
+  d[is.finite(cor) & is.finite(dT)]
+}
+ms_cor_site <- function(d) merge(
+  d[, .(cor = mean(cor), dT = mean(dT), n = .N), by = .(site, gen_i, gen_j)],
+  ms_sites, by = "site")
+```
+
+```{r ms_fig2_cov_same}
+# Panel C: both changes from the same plot.
+ms_same <- ms_cor_site(ms_cor_pairs(TRUE))
+
+ggplot(ms_same, aes(dT, cor, group = site, colour = bio1)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_line(linewidth = 0.4, alpha = 0.8) +
+  geom_point(size = 1.1) +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1),
+                         name = expression("Temperature (" * degree * "C)")) +
+  labs(x = expression(Delta * " temperature between years (" * degree * "C)"),
+       y = "correlation of change, same plot")
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig2_cov_same.png"),
+       width = 7, height = 4.5, dpi = 150)
+```
+
+```{r ms_fig2_cov_diff}
+# Panel D: the same correlation with the two changes taken from different plots.
+ms_diff <- ms_cor_site(ms_cor_pairs(FALSE))
+
+ggplot(ms_diff, aes(dT, cor, group = site, colour = bio1)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_line(linewidth = 0.4, alpha = 0.8) +
+  geom_point(size = 1.1) +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1),
+                         name = expression("Temperature (" * degree * "C)")) +
+  labs(x = expression(Delta * " temperature between years (" * degree * "C)"),
+       y = "correlation of change, different plots")
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig2_cov_diff.png"),
+       width = 7, height = 4.5, dpi = 150)
+```
+
+```{r ms_fig2_lag}
+# Panel E: the lag structure that separates the explanations. Lag 0 = consecutive
+# intervals, which share a measured time point; lag 1 and 2 do not. Measurement error
+# can only create lag 0, a seed bank predicts an alternating sign, mean reversion
+# predicts negative at every lag.
+ms_lag <- local({
+  k <- which(upper.tri(ms_cov), arr.ind = TRUE)
+  i <- k[, 1]; j <- k[, 2]
+  a <- ms_ints[i]; b <- ms_ints[j]
+  keep <- a$site == b$site & a$rep == b$rep & a$dt == 1 & b$dt == 1 &
+    b$gen_a >= a$gen_b
+  data.table(site = a$site[keep], lag = b$gen_a[keep] - a$gen_b[keep],
+             cov = ms_cov[cbind(i[keep], j[keep])])
+})
+ms_lag <- ms_lag[lag %in% 0:2]
+ms_lag_site <- merge(ms_lag[, .(cov = mean(cov), n = .N), by = .(site, lag)],
+                     ms_sites, by = "site")
+
+ggplot(ms_lag_site, aes(factor(lag), cov, colour = bio1)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_point(size = 2) +
+  geom_line(aes(group = site), linewidth = 0.3, alpha = 0.6) +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1),
+                         name = expression("Temperature (" * degree * "C)")) +
+  labs(x = "Lag between intervals (generations)", y = "covariance of change")
+
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig2_lag.png"),
+       width = 7, height = 4, dpi = 150)
+```
+
+## Figure 3 — selection, diversity and Va
+
+```{r ms_fig3_lfmm}
+# Panel C: the endpoint LFMM in the reference form -- one row per plot at that plot's
+# own last generation, bio1 only, K = 16, GIF-calibrated. Raw and calibrated on
+# separate canvases because the raw scale reaches much further.
+ms_lfmm_dir <- dirname(ms_find("^lfmm_endpoint_ref_summary\\.csv$"))
+stopifnot(!is.na(ms_lfmm_dir))
+ms_lfmm_summary <- fread(file.path(ms_lfmm_dir, "lfmm_endpoint_ref_summary.csv"))
+ms_lfmm_panel <- function(cl, col) {
+  d <- fread(file.path(ms_lfmm_dir, sprintf("lfmm_endpoint_ref_%s.csv", cl)),
+             select = c("chrom", "pos", col))
+  dd <- data.table(CHROM = gsub("^Chr", "", d$chrom), POS = d$pos, pvalue = d[[col]])
+  plot_manhattan(dd, ylab = expression(-log[10] * italic(p)),
+                 title = if (cl == "snp") "SNP" else "non-SNP")
+}
+print(as.data.frame(ms_lfmm_summary[, .(class, n_records, lambda_gif,
+                                        n_p_lt_1e5_raw, n_p_lt_1e5_gif, n_q_lt_05_gif)]))
+
+ggpubr::ggarrange(plotlist = list(ms_lfmm_panel("nonsnp", "pval"),
+                                  ms_lfmm_panel("snp", "pval")), ncol = 1)
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig3_lfmm_raw.png"),
+       width = 9, height = 6, dpi = 140)
+
+ggpubr::ggarrange(plotlist = list(ms_lfmm_panel("nonsnp", "pval_gif"),
+                                  ms_lfmm_panel("snp", "pval_gif")), ncol = 1)
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig3_lfmm_gif.png"),
+       width = 9, height = 6, dpi = 140)
+```
+
+```{r ms_fig3_va}
+# Panel E: Va per site on the current scale (s = 0.0278 over 5.7e9 pairs), against
+# temperature, with Ne in a second panel.
+ms_va_dir <- dirname(ms_find("^vw_plinks_site[0-9]+\\.csv$"))
+stopifnot(!is.na(ms_va_dir))
+ms_va <- rbindlist(lapply(list.files(ms_va_dir, pattern = "^vw_plinks_site[0-9]+\\.csv$",
+                                     full.names = TRUE), fread))
+ms_va <- ms_va[window == "base_to_first" & is.finite(Va), .(site = as.integer(site), Va, Ne)]
+ms_va <- merge(ms_va, ms_sites, by = "site")
+
+p_va <- ggplot(ms_va, aes(bio1, Va)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_smooth(method = "lm", formula = y ~ x, colour = "black", fill = "grey70", alpha = 0.3) +
+  geom_point(aes(colour = bio1), size = 2.2) +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1), guide = "none") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"), y = expression(V[a]))
+
+p_ne <- ggplot(ms_va[is.finite(Ne) & Ne > 0], aes(bio1, Ne)) +
+  geom_point(aes(colour = bio1), size = 2.2) +
+  scale_y_log10() +
+  scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                         midpoint = median(ms_sites$bio1), guide = "none") +
+  labs(x = expression("Mean annual temperature (" * degree * "C)"), y = expression(N[e]))
+
+ggpubr::ggarrange(p_va, p_ne, ncol = 2)
+ggsave(paste0("../results/by-date/", today, "/manuscript/ms_fig3_va.png"),
+       width = 9, height = 4, dpi = 150)
+```
