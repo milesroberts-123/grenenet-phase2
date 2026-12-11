@@ -4,7 +4,7 @@
 # 213:1007 (doi:10.1534/genetics.119.302581), Eq 20-22 and Eq 55:
 #
 #   q_{t,s} = Va * a_{t,s} + F * b_{t,s} + e
-#   a_{t,s} = 0.5 * (1/B) * SSH(s)/SSH(1) * A(|t-s|)
+#   a_{t,s} = 0.5 * (1/B) * SSH(s)/SSH(t) * A(|t-s|)
 #   b_{t,s} = I(t == s)
 #   Va = coef(a), F = coef(b), Ne = 1/(2F)
 #
@@ -165,7 +165,7 @@ bc2019_cov <- function(pmat, n) {
 #' @param B number of windows (1/B weight in Eq 22)
 #' @param times time labels for pmat columns, e.g. c(0, 1, 2, 3, 4, 5)
 #' @param variant "elapsed" (Eq 22/55) or "pmin" (paper code)
-#' @return data.table with q, a, b, ti, si, d, A, ssh_time
+#' @return data.table with q, a, b, ti, si, d, A, ssh_time, ssh_den_time
 bc2019_design <- function(Q, SSH, A_d, B, times,
                           variant = c("elapsed", "pmin")) {
   variant <- match.arg(variant)
@@ -185,26 +185,32 @@ bc2019_design <- function(Q, SSH, A_d, B, times,
 
   if (variant == "elapsed") {
     A <- A_d[d + 1L]
-    ssh_time <- later_time
+    # Eq 21: a_{t,s} = 0.5 * SSH(s) / SSH(t) * A(|t-s|), with t the earlier time
+    ssh_num_time <- later_time
+    ssh_den_time <- earlier_time
   } else {
     # paper-code variant: A and SSH are evaluated at the earlier *interval*
     # index, not at the elapsed distance
     T <- pmin(ti, si)
     A <- A_d[T + 1L]
-    ssh_time <- times[T + 1L]
+    ssh_num_time <- times[T + 1L]
+    ssh_den_time <- times[2L]  # first sampled generation, not the seed mix
     d <- T
   }
 
-  ssh_idx <- match(ssh_time, times)
-  ssh1 <- SSH[2L]  # first sampled generation, not the seed mix
-  if (!is.finite(ssh1) || ssh1 <= 0) stop("SSH at the first sampled generation must be positive")
+  ssh_num <- SSH[match(ssh_num_time, times)]
+  ssh_den <- SSH[match(ssh_den_time, times)]
+  if (any(!is.finite(ssh_num)) || any(!is.finite(ssh_den)) || any(ssh_den <= 0)) {
+    stop("SSH must be positive at every time point used in the design")
+  }
 
-  a <- 0.5 * (1 / B) * (SSH[ssh_idx] / ssh1) * A
+  a <- 0.5 * (1 / B) * (ssh_num / ssh_den) * A
   b <- as.numeric(ti == si)
 
   data.table::data.table(q = q, a = a, b = b,
                          ti = ti, si = si, d = d,
-                         A = A, ssh_time = ssh_time)
+                         A = A, ssh_time = ssh_num_time,
+                         ssh_den_time = ssh_den_time)
 }
 
 #' Fit Va and F for one stacked q/a/b table.

@@ -10,7 +10,7 @@
 #   * normalise by the earlier-time heterozygosity,
 #   * stack all windows and time pairs and fit
 #
-#       q = Va * a + F * b,   a = 0.5 * (1/B) * SSH(s)/SSH(1) * A(|t-s|)
+#       q = Va * a + F * b,   a = 0.5 * (1/B) * SSH(s)/SSH(t) * A(|t-s|)
 #
 #   * Va = coef(a), F = coef(b), Ne = 1/(2F).
 #

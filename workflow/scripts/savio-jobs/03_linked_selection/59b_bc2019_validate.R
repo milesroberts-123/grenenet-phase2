@@ -130,5 +130,9 @@ ok("elapsed d for (1,5) is 4", de[ti == 1 & si == 5, d] == 4)
 ok("pmin d for (1,5) is 1", dp[ti == 1 & si == 5, d] == 1)
 ok("elapsed A for (1,5) is A(4)", isTRUE(all.equal(de[ti == 1 & si == 5, A], 0.12)))
 ok("pmin A for (1,5) is A(1)", isTRUE(all.equal(dp[ti == 1 & si == 5, A], 0.18)))
+ok("elapsed a uses SSH(s)/SSH(t)", isTRUE(all.equal(
+  de[ti == 1 & si == 5, a], 0.5 * (1 / 10) * (0.26 / 0.40) * 0.12)))
+ok("pmin a uses the paper-code SSH ratio", isTRUE(all.equal(
+  dp[ti == 1 & si == 5, a], 0.5 * (1 / 10) * (0.40 / 0.40) * 0.18)))
 
 cat("\nall validation checks passed\n")

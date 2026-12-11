@@ -9884,7 +9884,7 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
 ```{r bc2019_temporal}
 # Buffalo & Coop 2019 temporal estimator, kept separate from the among-replicate
 # Vw/B&C blocks above. The estimator is Eq 20-22 + Eq 55:
-#   q = Va * a + F * b,  a = 0.5 * (1/B) * SSH(s)/SSH(1) * A(|t-s|)
+#   q = Va * a + F * b,  a = 0.5 * (1/B) * SSH(s)/SSH(t) * A(|t-s|)
 #   Va = coef(a), F = coef(b), Ne = 1/(2F)
 # The per-site files come from 59_bc2019_temporal.R (genome-wide 10k windows;
 # 58_bc2019_A.R supplies A(d)). "elapsed" is the equation version; "pmin" is the
