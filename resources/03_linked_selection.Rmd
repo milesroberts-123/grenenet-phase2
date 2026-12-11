@@ -9893,10 +9893,14 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
 dir.create(file.path("..", "results", "by-date", today),
            recursive = TRUE, showWarnings = FALSE)
 
-bc2019_files <- list.files(file.path("..", "results"),
-                           pattern = "^bc2019_site[0-9]+\\.csv$",
-                           recursive = TRUE, full.names = TRUE)
-bc2019_files <- bc2019_files[file.exists(bc2019_files)]
+bc2019_files <- c(
+  list.files(file.path("..", "results"),
+             pattern = "^bc2019_site[0-9]+\\.csv$",
+             recursive = TRUE, full.names = TRUE),
+  list.files(path.expand("~/savio-results"),
+             pattern = "^bc2019_site[0-9]+\\.csv$",
+             recursive = TRUE, full.names = TRUE))
+bc2019_files <- unique(bc2019_files[file.exists(bc2019_files)])
 
 if (!length(bc2019_files)) {
   message("No bc2019_site*.csv under ../results yet; run 58/59 and copy the results.")
