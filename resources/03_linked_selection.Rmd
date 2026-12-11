@@ -9879,6 +9879,179 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
+## B&C 2019 temporal estimator (genome-wide windows)
+
+```{r bc2019_temporal}
+# Buffalo & Coop 2019 temporal estimator, kept separate from the among-replicate
+# Vw/B&C blocks above. The estimator is Eq 20-22 + Eq 55:
+#   q = Va * a + F * b,  a = 0.5 * (1/B) * SSH(s)/SSH(1) * A(|t-s|)
+#   Va = coef(a), F = coef(b), Ne = 1/(2F)
+# The per-site files come from 59_bc2019_temporal.R (genome-wide 10k windows;
+# 58_bc2019_A.R supplies A(d)). "elapsed" is the equation version; "pmin" is the
+# paper code's earlier-interval indexing, written for comparison.
+
+dir.create(file.path("..", "results", "by-date", today),
+           recursive = TRUE, showWarnings = FALSE)
+
+bc2019_files <- list.files(file.path("..", "results"),
+                           pattern = "^bc2019_site[0-9]+\\.csv$",
+                           recursive = TRUE, full.names = TRUE)
+bc2019_files <- bc2019_files[file.exists(bc2019_files)]
+
+if (!length(bc2019_files)) {
+  message("No bc2019_site*.csv under ../results yet; run 58/59 and copy the results.")
+} else {
+  bc2019_dir <- unique(dirname(bc2019_files))
+  bc2019_dir <- bc2019_dir[which.max(file.mtime(bc2019_dir))]
+  bc2019_files <- list.files(bc2019_dir, pattern = "^bc2019_site[0-9]+\\.csv$",
+                             full.names = TRUE)
+  message("B&C 2019 results: ", bc2019_dir)
+
+  bc2019 <- bind_rows(lapply(bc2019_files, function(f) {
+    d <- fread(f)
+    d[, source_file := basename(f)]
+    d
+  }))
+
+  bc2019_site <- bc2019 %>%
+    group_by(site) %>%
+    summarise(
+      n_plots = sum(is.finite(Va_elapsed)),
+      Va_elapsed = mean(Va_elapsed, na.rm = TRUE),
+      Va_pmin = mean(Va_pmin, na.rm = TRUE),
+      Ne_elapsed = mean(Ne_elapsed, na.rm = TRUE),
+      Ne_pmin = mean(Ne_pmin, na.rm = TRUE),
+      frac_pos_elapsed = mean(Va_elapsed > 0, na.rm = TRUE),
+      frac_pos_pmin = mean(Va_pmin > 0, na.rm = TRUE),
+      B_median = median(B, na.rm = TRUE),
+      n_loci_median = median(n_loci, na.rm = TRUE),
+      .groups = "drop") %>%
+    mutate(Ne_elapsed = ifelse(is.nan(Ne_elapsed), NA_real_, Ne_elapsed),
+           Ne_pmin = ifelse(is.nan(Ne_pmin), NA_real_, Ne_pmin)) %>%
+    left_join(worldclim_sitesdata %>%
+                dplyr::transmute(site = as.integer(site), bio1 = as.numeric(bio1)),
+              by = "site")
+
+  bc2019_long <- bc2019_site %>%
+    dplyr::select(site, bio1, Va_elapsed, Va_pmin, frac_pos_elapsed) %>%
+    tidyr::pivot_longer(cols = c(Va_elapsed, Va_pmin),
+                        names_to = "variant", values_to = "Va") %>%
+    mutate(variant = recode(variant,
+                            Va_elapsed = "|t-s| (Eq 55)",
+                            Va_pmin = "pmin (paper code)"))
+
+  bc2019_climate <- bc2019_long %>%
+    group_by(variant) %>%
+    summarise(n_sites = sum(is.finite(Va) & is.finite(bio1)),
+              rho = if (n_sites >= 3) cor(Va, bio1, method = "spearman", use = "complete.obs") else NA_real_,
+              p = if (n_sites >= 3) cor.test(Va, bio1, method = "spearman")$p.value else NA_real_,
+              .groups = "drop")
+  print(bc2019_climate)
+
+  ggplot(bc2019_long, aes(x = bio1, y = Va)) +
+    geom_hline(yintercept = 0, linetype = 2, colour = "grey60") +
+    geom_smooth(method = "lm", formula = y ~ x, colour = "firebrick",
+                fill = "firebrick", alpha = 0.15) +
+    geom_point(aes(alpha = frac_pos_elapsed), size = 2.4) +
+    facet_wrap(~ variant, scales = "free_y") +
+    labs(x = "bio1 (mean annual temperature, degC)",
+         y = expression(V[a]~"(B&C 2019 temporal)"),
+         title = "B&C 2019 temporal additive variance across sites",
+         subtitle = sprintf("%d sites, genome-wide 10k windows", nrow(bc2019_site))) +
+    theme_minimal(base_size = 15) +
+    theme(panel.grid.minor = element_blank())
+
+  ggsave(paste0("../results/by-date/", today, "/bc2019_va_vs_bio1.pdf"),
+         width = 9, height = 4.6, device = cairo_pdf)
+
+  bc2019_ne_long <- bc2019_site %>%
+    dplyr::select(site, bio1, Ne_elapsed, Ne_pmin) %>%
+    tidyr::pivot_longer(cols = c(Ne_elapsed, Ne_pmin),
+                        names_to = "variant", values_to = "Ne") %>%
+    filter(is.finite(Ne)) %>%
+    mutate(variant = recode(variant,
+                            Ne_elapsed = "|t-s| (Eq 55)",
+                            Ne_pmin = "pmin (paper code)"))
+
+  if (nrow(bc2019_ne_long)) {
+    ggplot(bc2019_ne_long, aes(x = bio1, y = Ne)) +
+      geom_smooth(method = "lm", formula = y ~ x, colour = "firebrick",
+                  fill = "firebrick", alpha = 0.15) +
+      geom_point(size = 2.4) +
+      facet_wrap(~ variant, scales = "free_y") +
+      labs(x = "bio1 (degC)", y = expression(N[e]~"(B&C 2019 temporal)"),
+           title = "B&C 2019 temporal effective population size") +
+      theme_minimal(base_size = 15) +
+      theme(panel.grid.minor = element_blank())
+    ggsave(paste0("../results/by-date/", today, "/bc2019_ne_vs_bio1.pdf"),
+           width = 9, height = 4.4, device = cairo_pdf)
+  }
+
+  # Bootstrap: resample genomic windows, refit, percentile intervals. The
+  # per-plot intervals are shown as the range across plots, not a site-level CI.
+  bc2019_boot_files <- list.files(bc2019_dir, pattern = "^bc2019_boot_site[0-9]+\\.csv$",
+                                  full.names = TRUE)
+  if (length(bc2019_boot_files)) {
+    bc2019_boot <- bind_rows(lapply(bc2019_boot_files, fread))
+    bc2019_boot_site <- bc2019_boot %>%
+      group_by(site, variant) %>%
+      summarise(Va_med = mean(Va_med, na.rm = TRUE),
+                Va_lo = min(Va_lo, na.rm = TRUE),
+                Va_hi = max(Va_hi, na.rm = TRUE),
+                Ne_med = mean(Ne_med, na.rm = TRUE),
+                n_plot_fits = n(),
+                .groups = "drop") %>%
+      left_join(worldclim_sitesdata %>%
+                  dplyr::transmute(site = as.integer(site), bio1 = as.numeric(bio1)),
+                by = "site")
+
+    ggplot(bc2019_boot_site, aes(x = bio1, y = Va_med, colour = variant)) +
+      geom_hline(yintercept = 0, linetype = 2, colour = "grey60") +
+      geom_errorbar(aes(ymin = Va_lo, ymax = Va_hi), width = 0, alpha = 0.6) +
+      geom_point(size = 2.4) +
+      facet_wrap(~ variant, scales = "free_y") +
+      labs(x = "bio1 (degC)", y = expression(V[a]~"(window bootstrap)"),
+           title = "B&C 2019 temporal Va with window-bootstrap intervals",
+           subtitle = "Interval is the range of per-plot 95% bootstrap intervals") +
+      theme_minimal(base_size = 15) +
+      theme(panel.grid.minor = element_blank(), legend.position = "none")
+    ggsave(paste0("../results/by-date/", today, "/bc2019_va_bootstrap.pdf"),
+           width = 9, height = 4.6, device = cairo_pdf)
+  }
+
+  # Compare with the among-replicate estimator, if that block ran.
+  if (exists("vw_site_summary")) {
+    bc2019_compare <- bc2019_site %>%
+      inner_join(vw_site_summary %>%
+                   filter(grepl("^base", window_type)) %>%
+                   dplyr::select(site, Va_among = Va),
+                 by = "site")
+    if (nrow(bc2019_compare) >= 3) {
+      ggplot(bc2019_compare, aes(x = Va_among, y = Va_elapsed)) +
+        geom_hline(yintercept = 0, linetype = 2, colour = "grey60") +
+        geom_vline(xintercept = 0, linetype = 2, colour = "grey60") +
+        geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey40") +
+        geom_smooth(method = "lm", formula = y ~ x, colour = "firebrick",
+                    fill = "firebrick", alpha = 0.15) +
+        geom_point(size = 2.4) +
+        labs(x = "Among-replicate B&C Va (base to gen 1)",
+             y = "B&C 2019 temporal Va (|t-s|)",
+             title = "Temporal vs among-replicate estimates",
+             subtitle = sprintf("n = %d sites; different designs, not an identity",
+                                nrow(bc2019_compare))) +
+        theme_minimal(base_size = 15) +
+        theme(panel.grid.minor = element_blank())
+      ggsave(paste0("../results/by-date/", today, "/bc2019_vs_among_replicate.pdf"),
+             width = 6.2, height = 5.2, device = cairo_pdf)
+    }
+  }
+
+  write.csv(bc2019_site,
+            paste0("../results/by-date/", today, "/bc2019_site_summary.csv"),
+            row.names = FALSE)
+}
+```
+
 ## The Vw mixed model on repeated 10k panels
 
 ```{r vw_draws_data}
