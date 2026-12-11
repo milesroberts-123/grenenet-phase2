@@ -13,6 +13,7 @@ suppressPackageStartupMessages({
   library(data.table)
   library(ggplot2)
   library(patchwork)
+  library(MASS)
 })
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -95,8 +96,8 @@ p_va <- ggplot() +
   geom_errorbar(data = d_va, aes(bio1, ymin = Va_lo, ymax = Va_hi),
                 width = 0, alpha = 0.35, colour = "#2c7fb8") +
   geom_point(data = d_va, aes(bio1, Va), colour = "#2c7fb8", size = 2.6) +
-  geom_smooth(data = d_va, aes(bio1, Va), method = "lm", formula = y ~ x,
-              colour = "firebrick", fill = "firebrick", alpha = 0.15) +
+  geom_smooth(data = d_va, aes(bio1, Va), method = "rlm", formula = y ~ x,
+              se = FALSE, colour = "firebrick", linewidth = 1) +
   labs(x = "Mean annual temperature (bio1, °C)",
        y = expression(V[a]~"(B&C 2019, |t-s|)"),
        title = "A. Additive genetic variance",
@@ -112,8 +113,8 @@ p_ne <- ggplot() +
   geom_errorbar(data = d_ne, aes(bio1, ymin = Ne_lo, ymax = Ne_hi),
                 width = 0, alpha = 0.35, colour = "#2c7fb8") +
   geom_point(data = d_ne, aes(bio1, Ne), colour = "#2c7fb8", size = 2.6) +
-  geom_smooth(data = d_ne, aes(bio1, Ne), method = "lm", formula = y ~ x,
-              colour = "firebrick", fill = "firebrick", alpha = 0.15) +
+  geom_smooth(data = d_ne, aes(bio1, Ne), method = "rlm", formula = y ~ x,
+              se = FALSE, colour = "firebrick", linewidth = 1) +
   scale_y_log10() +
   labs(x = "Mean annual temperature (bio1, °C)",
        y = expression(N[e]~"(B&C 2019, |t-s|)"),
@@ -127,7 +128,7 @@ p_ne <- ggplot() +
 p <- (p_va / p_ne) +
   plot_annotation(
     title = "B&C 2019 temporal estimates vs mean annual temperature",
-    subtitle = "Point = site mean; bar = range of per-plot 95% window-bootstrap intervals",
+    subtitle = "Point = site mean; bar = range of per-plot 95% window-bootstrap intervals; line = robust (MM) fit",
     caption = sprintf("bc2019_dir: %s", bc_dir),
     theme = theme(plot.title = element_text(face = "bold", size = 16))
   )
