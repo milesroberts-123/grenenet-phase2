@@ -35,7 +35,13 @@ loci_csv    <- args[[5]]
 task        <- as.integer(args[[6]])
 out_dir     <- args[[7]]
 classes     <- if (length(args) >= 8L && nzchar(args[[8]])) strsplit(args[[8]], ",")[[1]] else "snp"
-variants    <- if (length(args) >= 9L && nzchar(args[[9]])) strsplit(args[[9]], ",")[[1]] else c("elapsed", "pmin")
+variants_arg <- if (length(args) >= 9L && nzchar(args[[9]])) args[[9]] else "both"
+variants <- if (identical(variants_arg, "both")) {
+  c("elapsed", "pmin")
+} else {
+  strsplit(variants_arg, ",")[[1]]
+}
+variants <- match.arg(variants, c("elapsed", "pmin"), several.ok = TRUE)
 
 this_dir <- local({
   a <- commandArgs(trailingOnly = FALSE)
@@ -170,7 +176,25 @@ for (pl in plots) {
   ss <- ss + 1L
 }
 
-if (!length(rows)) stop("site ", this_site, ": no plot produced a fit")
+if (!length(rows)) {
+  skipped <- data.table(
+    site = this_site,
+    rep = NA_integer_,
+    n_timepoints = NA_integer_,
+    generations = NA_character_,
+    n_loci = NA_integer_,
+    B = 0L,
+    SSH_first = NA_real_, SSH_last = NA_real_,
+    Va_elapsed = NA_real_, F_elapsed = NA_real_, Ne_elapsed = NA_real_,
+    r2_elapsed = NA_real_,
+    Va_pmin = NA_real_, F_pmin = NA_real_, Ne_pmin = NA_real_,
+    r2_pmin = NA_real_,
+    error = "no plot had at least two generations"
+  )
+  fwrite(skipped, file.path(out_dir, sprintf("bc2019_site%02d.csv", this_site)))
+  ts("site ", this_site, ": no plot had at least two generations; wrote a skipped-site row")
+  quit(save = "no", status = 0L)
+}
 out <- rbindlist(rows, fill = TRUE)
 fwrite(out, file.path(out_dir, sprintf("bc2019_site%02d.csv", this_site)))
 if (length(fitdata)) {
