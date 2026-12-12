@@ -9879,6 +9879,56 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
+```{r vw_va_ne_other_intervals}
+# Vw B&C (PLINK-s) Va and Ne for the intervals after 0 -> 1. The Vw mixed model
+# was only fitted for base -> first generation; the package's B&C arm already has
+# gen1->2 through gen4->5, so those are the other-interval estimates available
+# without a new ASReml run. Four intervals, uneven site coverage (16, 10, 5, 3).
+vw_other <- vw_ne_va %>%
+  filter(window_set == "consecutive generations") %>%
+  left_join(vw_bio1_site, by = "site") %>%
+  mutate(Ne = ifelse(Ne > 0, Ne, NA_real_),
+         log10_Ne = log10(Ne),
+         interval = factor(window_label,
+                           levels = c("gen 1 to 2", "gen 2 to 3",
+                                      "gen 3 to 4", "gen 4 to 5")))
+
+vw_other_long <- vw_other %>%
+  dplyr::select(site, interval, bio1, Va, log10_Ne) %>%
+  tidyr::pivot_longer(cols = c(Va, log10_Ne),
+                      names_to = "metric", values_to = "value") %>%
+  mutate(metric = recode(metric, Va = "Va", log10_Ne = "log10 Ne"),
+         metric = factor(metric, levels = c("Va", "log10 Ne")))
+
+print(vw_other %>% count(interval, name = "sites"))
+print(summary(vw_other[, c("Va", "Ne", "log10_Ne")]))
+
+p_vw_other <- ggplot(vw_other_long,
+                     aes(interval, value, group = site, colour = bio1)) +
+  geom_line(alpha = 0.45, linewidth = 0.45) +
+  geom_point(size = 1.8, alpha = 0.8) +
+  facet_wrap(~ metric, scales = "free_y", nrow = 1) +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean\nAnnual\nTemp.\n(\u00B0C)") +
+  labs(x = "Interval", y = NULL,
+       title = "Vw B&C Va and Ne for the post-0 -> 1 intervals",
+       subtitle = sprintf("%d sites; Va (left) and log10 Ne (right)",
+                          n_distinct(vw_other$site))) +
+  theme_minimal(base_size = 15) +
+  theme(text = element_text(size = 15, colour = "black"),
+        axis.text = element_text(size = 12, colour = "black"),
+        axis.text.x = element_text(angle = 20, hjust = 1),
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(size = 11, hjust = 0.5),
+        panel.grid.minor = element_blank())
+
+print(p_vw_other)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_other_intervals.pdf"),
+       p_vw_other, width = 12, height = 5.2, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_other_intervals.png"),
+       p_vw_other, width = 12, height = 5.2, dpi = 300)
+```
+
 ## B&C 2019 temporal estimator (genome-wide windows)
 
 ```{r bc2019_temporal}
