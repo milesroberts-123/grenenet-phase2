@@ -10291,6 +10291,239 @@ fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
        paste0("../results/by-date/", today, "/vw_vs_vabc_table.csv"))
 ```
 
+# Site ranking agreement at generation 0 -> 1
+
+```{r va01_rank_comparison, fig.width=15, fig.height=11}
+# Do the three 0 -> 1 Va estimators rank sites the same way? Scale is irrelevant
+# here, so every comparison is on within-set ranks (rank 1 = lowest estimate).
+#
+#   Vw mixed   : Vw_model (ASReml animal model), five 10k panels per site,
+#                site mean from vw_draws_site (53_vw_draws_all_sites.R).
+#   Vw B&C     : Vw::est_Va_bc design, genome-wide PLINK-s arm, window
+#                "base_to_first" (42_vw_site_va_plink_s.R).
+#   B&C 2019   : temporal estimator, only the 0 -> 1 diagonal of the 59 fitdata
+#                (q = Va * a + F, a = 0.5 * (1/B) * A(0)).
+#
+# No pilot panel is used. The three estimators cover different site sets:
+# 21 sites for the Vw pair, 26 for Vw mixed vs B&C 2019, 18 common to all three.
+# B&C 2019 0 -> 1 is missing for the four single-generation sites (23, 26, 37, 60).
+
+suppressPackageStartupMessages({
+  library(data.table)
+  library(ggplot2)
+  library(scales)
+  library(patchwork)
+})
+
+stopifnot(exists("vw_ne_va"), exists("vw_draws_site"))
+
+if (!exists("bc2019_dir")) {
+  bc2019_dir <- local({
+    d <- list.dirs(file.path("..", "results"), recursive = TRUE, full.names = TRUE)
+    d <- d[grepl("/bc2019$", d) &
+             file.exists(file.path(d, "bc2019_fitdata_site01.csv"))]
+    if (!length(d)) stop("no bc2019 fitdata directory; run 59_bc2019_temporal.R first")
+    d[which.max(file.mtime(d))]
+  })
+}
+
+vwm <- as.data.table(vw_draws_site)[is.finite(Vw),
+                                    .(site = as.integer(site),
+                                      Vw_mixed = Vw,
+                                      se_mixed = se,
+                                      n_draws = n_draws)]
+vwb <- as.data.table(vw_ne_va)[window == "base_to_first" & is.finite(Va),
+                               .(site = as.integer(site),
+                                 Vw_BC = Va)]
+
+bc2019_fit_files <- list.files(bc2019_dir,
+                               pattern = "^bc2019_fitdata_site[0-9]+\\.csv$",
+                               full.names = TRUE)
+stopifnot(length(bc2019_fit_files) > 0)
+bc2019_fit <- rbindlist(lapply(bc2019_fit_files, fread,
+                               select = c("site", "rep", "variant", "q", "a",
+                                          "ti", "si")),
+                        fill = TRUE)
+bc2019_01 <- bc2019_fit[variant == "elapsed" & ti == 1 & si == 1 &
+                          is.finite(q) & is.finite(a)]
+stopifnot(nrow(bc2019_01) > 0)
+
+bc2019_01_fit <- bc2019_01[, {
+  fit <- lm(q ~ a)
+  list(Va = unname(coef(fit)[["a"]]),
+       n = .N,
+       r2 = summary(fit)$r.squared)
+}, by = .(site, rep)]
+
+bcs <- bc2019_01_fit[, .(BC2019 = mean(Va),
+                         se_BC = sd(Va) / sqrt(.N),
+                         n_plots = .N,
+                         r2 = mean(r2)),
+                     by = .(site = as.integer(site))]
+
+pw <- function(x, y, label) {
+  ok <- is.finite(x) & is.finite(y)
+  sp <- suppressWarnings(cor.test(x[ok], y[ok], method = "spearman", exact = FALSE))
+  kd <- suppressWarnings(cor.test(x[ok], y[ok], method = "kendall", exact = FALSE))
+  data.table(pair = label, n = sum(ok),
+             rho = unname(sp$estimate), p_spearman = sp$p.value,
+             tau = unname(kd$estimate), p_kendall = kd$p.value)
+}
+
+m_vwm_vwb <- merge(vwm, vwb, by = "site")
+m_vwm_bc  <- merge(vwm, bcs, by = "site")
+m_vwb_bc  <- merge(vwb, bcs, by = "site")
+m_all     <- merge(m_vwm_vwb, bcs, by = "site")
+
+m_vwm_vwb[, `:=`(rank_mixed = frank(Vw_mixed), rank_vwbc = frank(Vw_BC))]
+m_vwm_bc[, `:=`(rank_mixed = frank(Vw_mixed), rank_bc = frank(BC2019))]
+m_vwb_bc[, `:=`(rank_vwbc = frank(Vw_BC), rank_bc = frank(BC2019))]
+m_all[, `:=`(rank_mixed = frank(Vw_mixed),
+             rank_vwbc = frank(Vw_BC),
+             rank_bc = frank(BC2019))]
+
+m_vwm_bc[, in_vwbc := site %in% m_vwb_bc$site]
+
+res <- rbind(
+  pw(m_vwm_vwb$Vw_mixed, m_vwm_vwb$Vw_BC,
+     "Vw mixed vs Vw B&C (21)"),
+  pw(m_vwm_bc$Vw_mixed, m_vwm_bc$BC2019,
+     "Vw mixed vs B&C 2019 (26)"),
+  pw(m_vwb_bc$Vw_BC, m_vwb_bc$BC2019,
+     "Vw B&C vs B&C 2019 (18)"),
+  pw(m_all$Vw_mixed, m_all$Vw_BC,
+     "common 18: Vw mixed vs Vw B&C"),
+  pw(m_all$Vw_mixed, m_all$BC2019,
+     "common 18: Vw mixed vs B&C 2019"),
+  pw(m_all$Vw_BC, m_all$BC2019,
+     "common 18: Vw B&C vs B&C 2019")
+)
+print(as.data.frame(res[, .(pair, n, rho = round(rho, 3),
+                            p_spearman = signif(p_spearman, 3),
+                            tau = round(tau, 3),
+                            p_kendall = signif(p_kendall, 3))]))
+
+rhoA <- res[pair == "Vw mixed vs Vw B&C (21)"]
+rhoB <- res[pair == "Vw mixed vs B&C 2019 (26)"]
+rhoC <- res[pair == "Vw B&C vs B&C 2019 (18)"]
+rhoB18 <- res[pair == "common 18: Vw mixed vs B&C 2019"]
+
+nA <- nrow(m_vwm_vwb); nB <- nrow(m_vwm_bc); nC <- nrow(m_vwb_bc)
+use_repel <- requireNamespace("ggrepel", quietly = TRUE)
+label_sites <- function(...) {
+  if (use_repel) {
+    ggrepel::geom_text_repel(aes(label = site), size = 2.4,
+                             max.overlaps = Inf, seed = 1, ...)
+  } else {
+    geom_text(aes(label = site), size = 2.4, check_overlap = TRUE, ...)
+  }
+}
+rank_theme <- theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(),
+        plot.title = element_text(face = "bold", size = 13),
+        plot.subtitle = element_text(size = 9, colour = "grey30"),
+        legend.position = "bottom")
+
+pA <- ggplot(m_vwm_vwb, aes(rank_mixed, rank_vwbc)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
+  geom_point(size = 2.2) +
+  label_sites() +
+  coord_equal() +
+  scale_x_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
+  scale_y_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
+  labs(x = "Vw mixed-model rank", y = "Vw B&C rank",
+       title = "A. Vw mixed vs Vw B&C",
+       subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
+                          nA, rhoA$rho, rhoA$p_spearman)) +
+  rank_theme
+
+pB <- ggplot(m_vwm_bc, aes(rank_mixed, rank_bc)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
+  geom_point(aes(colour = in_vwbc), size = 2.2) +
+  label_sites() +
+  coord_equal() +
+  scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "grey60"),
+                      labels = c(`TRUE` = "common 18", `FALSE` = "B&C only 8"),
+                      name = NULL) +
+  scale_x_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
+  scale_y_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
+  labs(x = "Vw mixed-model rank", y = "B&C 2019 rank",
+       title = "B. Vw mixed vs B&C 2019",
+       subtitle = sprintf("all 26: rho = %+.2f, p = %.2g; common 18: rho = %+.2f, p = %.2g",
+                          rhoB$rho, rhoB$p_spearman,
+                          rhoB18$rho, rhoB18$p_spearman)) +
+  rank_theme
+
+pC <- ggplot(m_vwb_bc, aes(rank_vwbc, rank_bc)) +
+  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
+  geom_point(size = 2.2) +
+  label_sites() +
+  coord_equal() +
+  scale_x_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
+  scale_y_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
+  labs(x = "Vw B&C rank", y = "B&C 2019 rank",
+       title = "C. Vw B&C vs B&C 2019",
+       subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
+                          nC, rhoC$rho, rhoC$p_spearman)) +
+  rank_theme
+
+m_all_long <- melt(
+  m_all[, .(site, rank_bc,
+            `Vw mixed` = rank_mixed,
+            `Vw B&C` = rank_vwbc,
+            `B&C 2019` = rank_bc)],
+  id.vars = c("site", "rank_bc"),
+  variable.name = "method", value.name = "rank")
+m_all_long[, method := factor(method,
+                              levels = c("Vw mixed", "Vw B&C", "B&C 2019"))]
+
+pD <- ggplot(m_all_long, aes(method, rank)) +
+  geom_line(aes(group = site, colour = rank_bc), alpha = 0.75, linewidth = 0.7) +
+  geom_point(aes(colour = rank_bc), size = 2) +
+  label_sites(data = m_all_long[method == "B&C 2019"],
+              nudge_x = 0.18, hjust = 0) +
+  scale_y_reverse(breaks = 1:nrow(m_all)) +
+  scale_x_discrete(labels = c("Vw mixed", "Vw B&C", "B&C 2019"),
+                   expand = expansion(add = 0.35)) +
+  scale_colour_viridis_c(option = "plasma", direction = -1, name = "B&C 2019 rank") +
+  coord_cartesian(clip = "off") +
+  labs(x = NULL, y = "Rank (1 = lowest)",
+       title = "D. Rank trajectories (18 common sites)",
+       subtitle = "line colour = B&C 2019 rank") +
+  rank_theme +
+  theme(legend.position = "none",
+        panel.grid.major.x = element_blank(),
+        plot.margin = margin(5, 110, 5, 5))
+
+p <- (pA | pB) / (pC | pD) +
+  plot_annotation(
+    title = "Site ranking agreement among 0 -> 1 Va estimators",
+    subtitle = paste("Rank 1 = lowest estimate. Vw mixed = ASReml animal model (5 x 10k panels);",
+                     "Vw B&C = genome-wide among-replicate estimator (PLINK s);",
+                     "B&C 2019 = temporal estimator (10k windows)."),
+    caption = paste("No pilot panel. 21 sites for the Vw pair; 26 for Vw mixed vs B&C 2019;",
+                    "18 common to all three. B&C 2019 0 -> 1 is the 0 -> 1 diagonal of the 59 fitdata;",
+                    "it is unavailable for the four single-generation sites (23, 26, 37, 60).")
+  ) &
+  theme(plot.title = element_text(face = "bold", size = 18),
+        plot.subtitle = element_text(size = 11),
+        plot.caption = element_text(size = 8, colour = "grey40"))
+
+print(p)
+
+dir.create(file.path("..", "results", "by-date", today),
+           recursive = TRUE, showWarnings = FALSE)
+ggsave(paste0("../results/by-date/", today, "/va01_method_rank_comparison.pdf"),
+       p, width = 15, height = 11, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/va01_method_rank_comparison.png"),
+       p, width = 15, height = 11, dpi = 300)
+
+print(as.data.frame(
+  m_all[order(rank_mixed),
+        .(site, Vw_mixed, Vw_BC, BC2019,
+          rank_mixed, rank_vwbc, rank_bc)]))
+```
+
 # LFMM genome scans
 
 ```{r lfmm_gen_data}
