@@ -9929,6 +9929,39 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_ne_other_intervals.png"),
        p_vw_other, width = 12, height = 5.2, dpi = 300)
 ```
 
+```{r vw_va_ne_by_interval}
+# The same four intervals as distributions rather than trajectories: box = the
+# sites measured in that interval, line = one site's change between intervals.
+# This is the interval-to-interval comparison; the per-site lines keep the
+# within-site changes visible, which a boxplot alone would hide.
+p_vw_interval <- ggplot(vw_other_long, aes(interval, value)) +
+  geom_boxplot(width = 0.5, alpha = 0.35, fill = "grey70",
+               outlier.shape = NA, colour = "grey35") +
+  geom_line(aes(group = site, colour = bio1), alpha = 0.35, linewidth = 0.4) +
+  geom_point(aes(colour = bio1), size = 1.7, alpha = 0.85,
+             position = position_jitter(width = 0.1, height = 0, seed = 1)) +
+  facet_wrap(~ metric, scales = "free_y", nrow = 1) +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean\nAnnual\nTemp.\n(\u00B0C)") +
+  labs(x = "Interval", y = NULL,
+       title = "Vw B&C Va and Ne by interval",
+       subtitle = sprintf("%d sites; box = interval distribution, line = site trajectory",
+                          n_distinct(vw_other$site))) +
+  theme_minimal(base_size = 15) +
+  theme(text = element_text(size = 15, colour = "black"),
+        axis.text = element_text(size = 12, colour = "black"),
+        axis.text.x = element_text(angle = 20, hjust = 1),
+        plot.title = element_text(hjust = 0.5),
+        plot.subtitle = element_text(size = 11, hjust = 0.5),
+        panel.grid.minor = element_blank())
+
+print(p_vw_interval)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_by_interval.pdf"),
+       p_vw_interval, width = 12, height = 5.2, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_by_interval.png"),
+       p_vw_interval, width = 12, height = 5.2, dpi = 300)
+```
+
 ## B&C 2019 temporal estimator (genome-wide windows)
 
 ```{r bc2019_temporal}
