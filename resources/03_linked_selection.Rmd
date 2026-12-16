@@ -9945,7 +9945,7 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
-```{r vw_va_ne_all_intervals, fig.width=7.25, fig.height=4.72}
+```{r vw_va_ne_all_intervals, fig.width=3.54, fig.height=5.51}
 # Vw B&C (PLINK-s) Va and Ne for every measured interval. The Vw mixed model was
 # only fitted for base -> first generation; the package's B&C arm covers 0 -> 1
 # through 4 -> 5, so this is the Vw B&C side across the whole experiment.
@@ -10000,10 +10000,10 @@ p_vw_all <- patchwork::wrap_plots(p_vw_va, p_vw_ne, ncol = 1)
 
 print(p_vw_all)
 save_fig(p_vw_all, "vw_va_ne_all_intervals",
-         width_mm = fig_w_double, height_mm = 120)
+         width_mm = fig_w_single, height_mm = 140)
 ```
 
-```{r vw_va_ne_all_intervals_box, fig.width=7.25, fig.height=4.72}
+```{r vw_va_ne_all_intervals_box, fig.width=3.54, fig.height=5.51}
 # The same intervals as distributions rather than trajectories: box = the sites
 # measured in that interval, line = one site's change between intervals.
 p_vw_va_box <- ggplot(filter(vw_all_long, metric == "Va"), aes(interval, value)) +
@@ -10041,7 +10041,7 @@ p_vw_all_box <- patchwork::wrap_plots(p_vw_va_box, p_vw_ne_box, ncol = 1)
 
 print(p_vw_all_box)
 save_fig(p_vw_all_box, "vw_va_ne_all_intervals_box",
-         width_mm = fig_w_double, height_mm = 120)
+         width_mm = fig_w_single, height_mm = 140)
 ```
 
 ## B&C 2019 temporal estimator (genome-wide windows)
