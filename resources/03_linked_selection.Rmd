@@ -3228,6 +3228,76 @@ print(kmate_cov_qc[, .(series = .N, clamped = sum(n_clamped),
                        median_min_var = median(min_var))])
 ```
 
+```{r cov_sampling_variance, fig.width=3.54, fig.height=3.35}
+# Negative temporal covariance vs the sampling variance of the shared pool.
+# Correcting for finite sample size adds back the binomial shared-time-point term
+# v = mean(p(1-p)/(n-1)) to consecutive-interval covariances. Any remaining dependence
+# of the corrected covariance on v measures overdispersion of the pool frequencies:
+#   cov_corrected = signal - (phi - 1) * v.
+# The shared-pool v is recovered from the diagonal corrections: for each series the
+# uncorrected minus corrected variance of an interval is v(start) + v(end), so
+# forward recursion from the seed-mix variance gives v at every sampled generation.
+
+seedmix_n <- 10000
+v_seedmix <- mean(gen0$X0_0_0 * (1 - gen0$X0_0_0), na.rm = TRUE) / (seedmix_n - 1)
+diag_delta <- diag(kmate_covmat) - diag(kmate_covmat_corrected)
+names(diag_delta) <- rownames(kmate_covmat)
+
+clamped_series <- kmate_cov_qc[n_clamped > 0, paste(site, rep)]
+cov_plan <- copy(kmate_increment_plan)[order(site, rep, from_gen)]
+cov_plan[, `:=`(series = paste(site, rep),
+                clamped = paste(site, rep) %in% clamped_series)]
+
+cov_v <- cov_plan[, {
+  v_prev <- v_seedmix
+  v_to <- numeric(.N)
+  for (k in seq_len(.N)) {
+    v_prev <- diag_delta[interval[k]] - v_prev
+    v_to[k] <- v_prev
+  }
+  .(interval, site, rep, from_gen, to_gen, v_to, clamped = clamped[1])
+}, by = .(series)]
+
+# consecutive single-generation interval pairs within a series: interval k ends at
+# the generation where interval k+1 starts, so the pair shares that pool
+cov_v <- cov_v[order(site, rep, from_gen)]
+cov_pairs <- cov_v[, if (.N >= 2) {
+  k <- seq_len(.N - 1)
+  ok <- (to_gen[k] == from_gen[k + 1]) &
+    (to_gen[k] - from_gen[k] == 1) & (to_gen[k + 1] - from_gen[k + 1] == 1) &
+    !clamped[k]
+  if (any(ok)) data.table(i_int = interval[k][ok], j_int = interval[k + 1][ok],
+                          shared_gen = to_gen[k][ok], v = v_to[k][ok]) else NULL
+} else NULL, by = .(site, rep)]
+cov_pairs[, y_cor := kmate_covmat_corrected[cbind(i_int, j_int)]]
+cov_pairs <- cov_pairs[is.finite(y_cor) & is.finite(v) & v > 0]
+
+site_cov_v <- cov_pairs[, .(mean_cov = mean(y_cor), mean_v = mean(v), pairs = .N), by = site]
+fit_v0 <- lm(mean_cov ~ mean_v - 1, site_cov_v)
+slope_v <- unname(coef(fit_v0)[1])
+cat(sprintf("pairs %d across %d sites | site-mean slope %.2f (R2 %.2f) | phi %.2f\n",
+            nrow(cov_pairs), nrow(site_cov_v), -slope_v, summary(fit_v0)$r.squared,
+            1 - slope_v))
+
+p_cov_v <- ggplot(cov_pairs, aes(v, -y_cor)) +
+  geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
+  geom_point(size = 0.8, alpha = 0.35, colour = "#2166AC", stroke = 0) +
+  geom_abline(slope = -slope_v, intercept = 0, colour = "#B2182B", linewidth = 0.5) +
+  geom_point(data = site_cov_v, aes(mean_v, -mean_cov), inherit.aes = FALSE,
+             size = 1.9, colour = "black", fill = "black", shape = 21, stroke = 0) +
+  annotate("text", x = 0.0155, y = 0.092, hjust = 0, size = 6 / .pt,
+           family = "Helvetica", lineheight = 1.0,
+           label = sprintf("site means:\nslope = %.2f\nR\u00b2 = %.2f",
+                           -slope_v, summary(fit_v0)$r.squared)) +
+  scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
+  scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
+  labs(x = "Shared-pool sampling variance, v",
+       y = expression(-Cov(Delta*p[t], Delta*p[t+1]))) +
+  pub_theme
+
+save_fig(p_cov_v, "cov_sampling_variance", width_mm = fig_w_single, height_mm = 85)
+```
+
 ## feder t-test
 
 ```{r feder_kmate}
