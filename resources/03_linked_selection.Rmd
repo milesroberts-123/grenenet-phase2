@@ -10457,7 +10457,7 @@ fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
 
 # Site ranking agreement at generation 0 -> 1
 
-```{r va01_rank_comparison, fig.width=7.25, fig.height=7.28}
+```{r va01_rank_comparison, fig.width=7.25, fig.height=6.89}
 # Compare the three 0 -> 1 Va estimators on the actual Va scale (panels A-C)
 # and on within-set ranks (panel D, rank 1 = lowest estimate).
 #
@@ -10688,13 +10688,13 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
 
 p <- (patchwork::wrap_elements(pB_legend) /
         (((pA | pB | pC) / pD) +
-           plot_layout(heights = c(0.8, 1.2)))) +
-  plot_layout(heights = c(0.12, 1))
+           plot_layout(heights = c(0.50, 1.2)))) +
+  plot_layout(heights = c(0.11, 1))
 
 print(p)
 
 save_fig(p, "va01_method_rank_comparison",
-         width_mm = fig_w_double, height_mm = 185)
+         width_mm = fig_w_double, height_mm = 175)
 
 print(as.data.frame(
   m_all[order(rank_mixed),
