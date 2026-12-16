@@ -9879,41 +9879,42 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
-```{r vw_va_ne_other_intervals}
-# Vw B&C (PLINK-s) Va and Ne for the intervals after 0 -> 1. The Vw mixed model
-# was only fitted for base -> first generation; the package's B&C arm already has
-# gen1->2 through gen4->5, so those are the other-interval estimates available
-# without a new ASReml run. Four intervals, uneven site coverage (16, 10, 5, 3).
-vw_other <- vw_ne_va %>%
-  filter(window_set == "consecutive generations") %>%
+```{r vw_va_ne_all_intervals}
+# Vw B&C (PLINK-s) Va and Ne for every measured interval. The Vw mixed model was
+# only fitted for base -> first generation; the package's B&C arm covers 0 -> 1
+# through 4 -> 5, so this is the Vw B&C side across the whole experiment.
+# Site coverage is uneven: 21, 16, 10, 5, 3.
+vw_all <- vw_ne_va %>%
+  filter(window_set %in% c("base to gen 1", "consecutive generations")) %>%
   left_join(vw_bio1_site, by = "site") %>%
   mutate(Ne = ifelse(Ne > 0, Ne, NA_real_),
          log10_Ne = log10(Ne),
-         interval = factor(window_label,
-                           levels = c("gen 1 to 2", "gen 2 to 3",
-                                      "gen 3 to 4", "gen 4 to 5")))
+         interval = factor(ifelse(window == "base_to_first",
+                                  "gen 0 to 1", window_label),
+                           levels = c("gen 0 to 1", "gen 1 to 2",
+                                      "gen 2 to 3", "gen 3 to 4", "gen 4 to 5")))
 
-vw_other_long <- vw_other %>%
+vw_all_long <- vw_all %>%
   dplyr::select(site, interval, bio1, Va, log10_Ne) %>%
   tidyr::pivot_longer(cols = c(Va, log10_Ne),
                       names_to = "metric", values_to = "value") %>%
   mutate(metric = recode(metric, Va = "Va", log10_Ne = "log10 Ne"),
          metric = factor(metric, levels = c("Va", "log10 Ne")))
 
-print(vw_other %>% count(interval, name = "sites"))
-print(summary(vw_other[, c("Va", "Ne", "log10_Ne")]))
+print(vw_all %>% count(interval, name = "sites"))
+print(summary(vw_all[, c("Va", "Ne", "log10_Ne")]))
 
-p_vw_other <- ggplot(vw_other_long,
-                     aes(interval, value, group = site, colour = bio1)) +
+p_vw_all <- ggplot(vw_all_long,
+                   aes(interval, value, group = site, colour = bio1)) +
   geom_line(alpha = 0.45, linewidth = 0.45) +
   geom_point(size = 1.8, alpha = 0.8) +
   facet_wrap(~ metric, scales = "free_y", nrow = 1) +
   scale_colour_scico(palette = "berlin",
                      name = "Mean\nAnnual\nTemp.\n(\u00B0C)") +
   labs(x = "Interval", y = NULL,
-       title = "Vw B&C Va and Ne for the post-0 -> 1 intervals",
+       title = "Vw B&C Va and Ne across all intervals",
        subtitle = sprintf("%d sites; Va (left) and log10 Ne (right)",
-                          n_distinct(vw_other$site))) +
+                          n_distinct(vw_all$site))) +
   theme_minimal(base_size = 15) +
   theme(text = element_text(size = 15, colour = "black"),
         axis.text = element_text(size = 12, colour = "black"),
@@ -9922,19 +9923,17 @@ p_vw_other <- ggplot(vw_other_long,
         plot.subtitle = element_text(size = 11, hjust = 0.5),
         panel.grid.minor = element_blank())
 
-print(p_vw_other)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_other_intervals.pdf"),
-       p_vw_other, width = 12, height = 5.2, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_other_intervals.png"),
-       p_vw_other, width = 12, height = 5.2, dpi = 300)
+print(p_vw_all)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals.pdf"),
+       p_vw_all, width = 12, height = 5.2, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals.png"),
+       p_vw_all, width = 12, height = 5.2, dpi = 300)
 ```
 
-```{r vw_va_ne_by_interval}
-# The same four intervals as distributions rather than trajectories: box = the
-# sites measured in that interval, line = one site's change between intervals.
-# This is the interval-to-interval comparison; the per-site lines keep the
-# within-site changes visible, which a boxplot alone would hide.
-p_vw_interval <- ggplot(vw_other_long, aes(interval, value)) +
+```{r vw_va_ne_all_intervals_box}
+# The same intervals as distributions rather than trajectories: box = the sites
+# measured in that interval, line = one site's change between intervals.
+p_vw_all_box <- ggplot(vw_all_long, aes(interval, value)) +
   geom_boxplot(width = 0.5, alpha = 0.35, fill = "grey70",
                outlier.shape = NA, colour = "grey35") +
   geom_line(aes(group = site, colour = bio1), alpha = 0.35, linewidth = 0.4) +
@@ -9946,7 +9945,7 @@ p_vw_interval <- ggplot(vw_other_long, aes(interval, value)) +
   labs(x = "Interval", y = NULL,
        title = "Vw B&C Va and Ne by interval",
        subtitle = sprintf("%d sites; box = interval distribution, line = site trajectory",
-                          n_distinct(vw_other$site))) +
+                          n_distinct(vw_all$site))) +
   theme_minimal(base_size = 15) +
   theme(text = element_text(size = 15, colour = "black"),
         axis.text = element_text(size = 12, colour = "black"),
@@ -9955,11 +9954,11 @@ p_vw_interval <- ggplot(vw_other_long, aes(interval, value)) +
         plot.subtitle = element_text(size = 11, hjust = 0.5),
         panel.grid.minor = element_blank())
 
-print(p_vw_interval)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_by_interval.pdf"),
-       p_vw_interval, width = 12, height = 5.2, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_by_interval.png"),
-       p_vw_interval, width = 12, height = 5.2, dpi = 300)
+print(p_vw_all_box)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals_box.pdf"),
+       p_vw_all_box, width = 12, height = 5.2, device = cairo_pdf)
+ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals_box.png"),
+       p_vw_all_box, width = 12, height = 5.2, dpi = 300)
 ```
 
 ## B&C 2019 temporal estimator (genome-wide windows)
@@ -10503,7 +10502,7 @@ label_sites <- function(...) {
 }
 rank_theme <- theme_minimal(base_size = 12) +
   theme(panel.grid.minor = element_blank(),
-        plot.title = element_text(face = "bold", size = 13),
+        plot.tag = element_text(face = "plain", size = 13),
         plot.subtitle = element_text(size = 9, colour = "grey30"),
         legend.position = "bottom")
 
@@ -10515,7 +10514,7 @@ pA <- ggplot(m_vwm_vwb, aes(rank_mixed, rank_vwbc)) +
   scale_x_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
   scale_y_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
   labs(x = "Vw mixed-model rank", y = "Vw B&C rank",
-       title = "A. Vw mixed vs Vw B&C",
+       tag = "A",
        subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
                           nA, rhoA$rho, rhoA$p_spearman)) +
   rank_theme
@@ -10531,8 +10530,8 @@ pB <- ggplot(m_vwm_bc, aes(rank_mixed, rank_bc)) +
   scale_x_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
   scale_y_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
   labs(x = "Vw mixed-model rank", y = "B&C 2019 rank",
-       title = "B. Vw mixed vs B&C 2019",
-       subtitle = sprintf("all 26: rho = %+.2f, p = %.2g; common 18: rho = %+.2f, p = %.2g",
+       tag = "B",
+       subtitle = sprintf("all 26: rho = %+.2f, p = %.2g\ncommon 18: rho = %+.2f, p = %.2g",
                           rhoB$rho, rhoB$p_spearman,
                           rhoB18$rho, rhoB18$p_spearman)) +
   rank_theme
@@ -10545,7 +10544,7 @@ pC <- ggplot(m_vwb_bc, aes(rank_vwbc, rank_bc)) +
   scale_x_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
   scale_y_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
   labs(x = "Vw B&C rank", y = "B&C 2019 rank",
-       title = "C. Vw B&C vs B&C 2019",
+       tag = "C",
        subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
                           nC, rhoC$rho, rhoC$p_spearman)) +
   rank_theme
@@ -10571,14 +10570,15 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
   scale_colour_viridis_c(option = "plasma", direction = -1, name = "B&C 2019 rank") +
   coord_cartesian(clip = "off") +
   labs(x = NULL, y = "Rank (1 = lowest)",
-       title = "D. Rank trajectories (18 common sites)",
-       subtitle = "line colour = B&C 2019 rank") +
+       tag = "D",
+       subtitle = "18 common sites; line colour = B&C 2019 rank") +
   rank_theme +
   theme(legend.position = "none",
         panel.grid.major.x = element_blank(),
         plot.margin = margin(5, 110, 5, 5))
 
-p <- (pA | pB) / (pC | pD) +
+p <- (pA | pB | pC) / pD +
+  plot_layout(heights = c(1, 0.95)) +
   plot_annotation(
     title = "Site ranking agreement among 0 -> 1 Va estimators",
     subtitle = paste("Rank 1 = lowest estimate. Vw mixed = ASReml animal model (5 x 10k panels);",
@@ -10588,7 +10588,7 @@ p <- (pA | pB) / (pC | pD) +
                     "18 common to all three. B&C 2019 0 -> 1 is the 0 -> 1 diagonal of the 59 fitdata;",
                     "it is unavailable for the four single-generation sites (23, 26, 37, 60).")
   ) &
-  theme(plot.title = element_text(face = "bold", size = 18),
+  theme(plot.title = element_text(size = 16),
         plot.subtitle = element_text(size = 11),
         plot.caption = element_text(size = 8, colour = "grey40"))
 
