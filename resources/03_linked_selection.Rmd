@@ -10458,7 +10458,7 @@ fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
 
 # Site ranking agreement at generation 0 -> 1
 
-```{r va01_rank_comparison, fig.width=7.25, fig.height=7.83}
+```{r va01_rank_comparison, fig.width=7.25, fig.height=7.28}
 # Compare the three 0 -> 1 Va estimators on the actual Va scale (panels A-C)
 # and on within-set ranks (panel D, rank 1 = lowest estimate).
 #
@@ -10596,6 +10596,9 @@ label_sites <- function(...) {
 rank_theme <- pub_theme +
   theme(legend.position = "none")
 
+scatter_theme <- rank_theme +
+  theme(aspect.ratio = 1)
+
 pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC, colour = bio1)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
   geom_point(size = 2.2) +
@@ -10606,7 +10609,7 @@ pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC, colour = bio1)) +
        tag = "A",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nA, rhoA$rho, rhoA$p_spearman)) +
-  rank_theme
+  scatter_theme
 
 pB_sub <- if (n_common_bc < nB) {
   sprintf("all %d: rho = %+.2f, p = %.2g\ncommon %d: rho = %+.2f, p = %.2g",
@@ -10624,7 +10627,7 @@ pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019, colour = bio1)) +
                      name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "B&C 2019 Va",
        tag = "B", subtitle = pB_sub) +
-  rank_theme
+  scatter_theme
 
 pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
@@ -10636,7 +10639,7 @@ pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
        tag = "C",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nC, rhoC$rho, rhoC$p_spearman)) +
-  rank_theme
+  scatter_theme
 
 m_all_long <- melt(
   m_all[, .(site, rank_bc, bio1,
@@ -10678,7 +10681,7 @@ p <- (pA | pB | pC) / pD +
 print(p)
 
 save_fig(p, "va01_method_rank_comparison",
-         width_mm = fig_w_double, height_mm = 199)
+         width_mm = fig_w_double, height_mm = 185)
 
 print(as.data.frame(
   m_all[order(rank_mixed),
