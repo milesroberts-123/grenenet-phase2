@@ -10631,8 +10631,12 @@ pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019, colour = bio1)) +
                      name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "B&C 2019 Va",
        tag = "B", subtitle = pB_sub) +
-  scatter_theme +
-  theme(legend.position = "top", legend.direction = "horizontal")
+  scatter_theme
+
+pB_legend <- ggplotGrob(pB + theme(legend.position = "top",
+                                    legend.direction = "horizontal"))
+pB_legend <- pB_legend$grobs[[which(pB_legend$layout$name == "guide-box-top")]]
+pB <- pB + guides(colour = "none")
 
 pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
@@ -10682,8 +10686,10 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
 # temporal estimator (10k windows). B&C 2019 0 -> 1 is unavailable for the
 # four single-generation sites (23, 26, 37, 60); see panel n values.
 
-p <- (pA | pB | pC) / pD +
-  plot_layout(heights = c(0.8, 1.2), guides = "keep")
+p <- (patchwork::wrap_elements(pB_legend) /
+        (((pA | pB | pC) / pD) +
+           plot_layout(heights = c(0.8, 1.2)))) +
+  plot_layout(heights = c(0.12, 1))
 
 print(p)
 
