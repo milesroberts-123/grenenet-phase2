@@ -61,6 +61,72 @@ theme_set(
     )
 )
 
+# --- publication figure sizing -------------------------------------------
+# Every exported figure is drawn at its final physical size, so Illustrator
+# can place it at 100% and font sizes / stroke widths stay as authored.
+# Widths come from a fixed canvas set; do not invent intermediate values.
+
+# Science Advances, Guide to preparing figures (docs/sciadv_guide_to_preparing_figures_2026.pdf):
+#   widths are 1 column (90 mm) or 2 columns (184 mm); an intermediate width
+#   must not exceed 144 mm. Depth <= 227.5 mm absolute, but <= 199 mm is
+#   recommended so the legend still fits. Panel letters 9 pt bold, axis type
+#   8 pt (6 pt minimum), line weights >= 0.28 pt, files RGB.
+fig_w_single <- 90    # mm, one column
+fig_w_1p5    <- 144   # mm, widest allowed intermediate width
+fig_w_double <- 184   # mm, two columns
+fig_h_max    <- 199   # mm, recommended maximum depth for a 2-column figure
+
+# Base theme for export. All text sizes derive from base_size, so switching
+# size here resizes every label consistently. Use screen theme for working,
+# this one for anything that leaves the notebook.
+pub_theme <- theme_classic(base_size = 9) +
+  theme(
+    text = element_text(family = "Helvetica", colour = "black"),
+    axis.text = element_text(colour = "black", size = rel(0.9)),
+    axis.title = element_text(size = 8),
+    strip.text = element_text(colour = "black", size = rel(0.95)),
+    legend.text = element_text(size = rel(0.9)),
+    legend.title = element_text(size = rel(0.95)),
+    plot.title = element_text(hjust = 0.5, size = rel(1)),
+    plot.subtitle = element_text(size = 8, hjust = 0),
+    plot.tag = element_text(face = "bold", size = 9),
+    panel.grid.minor = element_blank(),
+    strip.background = element_blank()
+  )
+
+# Export helper: cairo_pdf for vector with embedded fonts, plus a 600 dpi
+# PNG for quick inspection. Both at width_mm x height_mm, never resized.
+# Appends one row per figure to the manifest so assembly is a checklist.
+save_fig <- function(plot, name, width_mm = fig_w_double,
+                     height_mm = fig_w_1p5, dir = NULL) {
+  if (is.null(dir)) dir <- results_path
+  dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  stem <- file.path(dir, name)
+
+  # pub_theme is added last, so re-assert the panel type size after it,
+  # otherwise theme_classic's default subtitle (about 9 pt) wins
+  # the journal's minimum type size is 6 pt, so the export theme must not
+  # set anything smaller
+  export_theme <- pub_theme +
+    theme(plot.subtitle = element_text(size = 8, hjust = 0),
+          legend.text = element_text(size = 6),
+          legend.title = element_text(size = 7),
+          legend.key.size = grid::unit(3, "mm"))
+  ggsave(paste0(stem, ".pdf"), plot + export_theme,
+         width = width_mm, height = height_mm, units = "mm",
+         device = cairo_pdf, bg = "white")
+  ggsave(paste0(stem, ".png"), plot + export_theme,
+         width = width_mm, height = height_mm, units = "mm",
+         dpi = 600, bg = "white")
+
+  manifest <- file.path(dir, "figure_manifest.tsv")
+  row <- data.frame(name = name, width_mm = width_mm, height_mm = height_mm,
+                    file = paste0(stem, ".pdf"), when = as.character(Sys.time()))
+  fwrite(row, manifest, sep = "\t", append = file.exists(manifest),
+         col.names = !file.exists(manifest))
+  invisible(stem)
+}
+
 # color palettes
 # temperature: berlin
 
@@ -9910,24 +9976,14 @@ p_vw_all <- ggplot(vw_all_long,
   geom_point(size = 1.8, alpha = 0.8) +
   facet_wrap(~ metric, scales = "free_y", nrow = 1) +
   scale_colour_scico(palette = "berlin",
-                     name = "Mean\nAnnual\nTemp.\n(\u00B0C)") +
-  labs(x = "Interval", y = NULL,
-       title = "Vw B&C Va and Ne across all intervals",
-       subtitle = sprintf("%d sites; Va (left) and log10 Ne (right)",
-                          n_distinct(vw_all$site))) +
-  theme_minimal(base_size = 15) +
-  theme(text = element_text(size = 15, colour = "black"),
-        axis.text = element_text(size = 12, colour = "black"),
-        axis.text.x = element_text(angle = 20, hjust = 1),
-        plot.title = element_text(hjust = 0.5),
-        plot.subtitle = element_text(size = 11, hjust = 0.5),
-        panel.grid.minor = element_blank())
+                     name = "Mean annual\ntemperature (\u00B0C)") +
+  labs(x = "Interval", y = NULL) +
+  pub_theme +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
 
 print(p_vw_all)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals.pdf"),
-       p_vw_all, width = 12, height = 5.2, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals.png"),
-       p_vw_all, width = 12, height = 5.2, dpi = 300)
+save_fig(p_vw_all, "vw_va_ne_all_intervals",
+         width_mm = fig_w_double, height_mm = 100)
 ```
 
 ```{r vw_va_ne_all_intervals_box}
@@ -9941,24 +9997,14 @@ p_vw_all_box <- ggplot(vw_all_long, aes(interval, value)) +
              position = position_jitter(width = 0.1, height = 0, seed = 1)) +
   facet_wrap(~ metric, scales = "free_y", nrow = 1) +
   scale_colour_scico(palette = "berlin",
-                     name = "Mean\nAnnual\nTemp.\n(\u00B0C)") +
-  labs(x = "Interval", y = NULL,
-       title = "Vw B&C Va and Ne by interval",
-       subtitle = sprintf("%d sites; box = interval distribution, line = site trajectory",
-                          n_distinct(vw_all$site))) +
-  theme_minimal(base_size = 15) +
-  theme(text = element_text(size = 15, colour = "black"),
-        axis.text = element_text(size = 12, colour = "black"),
-        axis.text.x = element_text(angle = 20, hjust = 1),
-        plot.title = element_text(hjust = 0.5),
-        plot.subtitle = element_text(size = 11, hjust = 0.5),
-        panel.grid.minor = element_blank())
+                     name = "Mean annual\ntemperature (\u00B0C)") +
+  labs(x = "Interval", y = NULL) +
+  pub_theme +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
 
 print(p_vw_all_box)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals_box.pdf"),
-       p_vw_all_box, width = 12, height = 5.2, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/vw_va_ne_all_intervals_box.png"),
-       p_vw_all_box, width = 12, height = 5.2, dpi = 300)
+save_fig(p_vw_all_box, "vw_va_ne_all_intervals_box",
+         width_mm = fig_w_double, height_mm = 100)
 ```
 
 ## B&C 2019 temporal estimator (genome-wide windows)
@@ -10500,11 +10546,8 @@ label_sites <- function(...) {
     geom_text(aes(label = site), size = 2.4, check_overlap = TRUE, ...)
   }
 }
-rank_theme <- theme_minimal(base_size = 12) +
-  theme(panel.grid.minor = element_blank(),
-        plot.tag = element_text(face = "plain", size = 13),
-        plot.subtitle = element_text(size = 9, colour = "grey30"),
-        legend.position = "bottom")
+rank_theme <- pub_theme +
+  theme(legend.position = "bottom")
 
 pA <- ggplot(m_vwm_vwb, aes(rank_mixed, rank_vwbc)) +
   geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
@@ -10515,7 +10558,7 @@ pA <- ggplot(m_vwm_vwb, aes(rank_mixed, rank_vwbc)) +
   scale_y_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
   labs(x = "Vw mixed-model rank", y = "Vw B&C rank",
        tag = "A",
-       subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
+       subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nA, rhoA$rho, rhoA$p_spearman)) +
   rank_theme
 
@@ -10545,7 +10588,7 @@ pC <- ggplot(m_vwb_bc, aes(rank_vwbc, rank_bc)) +
   scale_y_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
   labs(x = "Vw B&C rank", y = "B&C 2019 rank",
        tag = "C",
-       subtitle = sprintf("n = %d; Spearman rho = %+.2f, p = %.2g",
+       subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nC, rhoC$rho, rhoC$p_spearman)) +
   rank_theme
 
@@ -10570,36 +10613,26 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
   scale_colour_viridis_c(option = "plasma", direction = -1, name = "B&C 2019 rank") +
   coord_cartesian(clip = "off") +
   labs(x = NULL, y = "Rank (1 = lowest)",
-       tag = "D",
-       subtitle = "18 common sites; line colour = B&C 2019 rank") +
+       tag = "D") +
   rank_theme +
   theme(legend.position = "none",
         panel.grid.major.x = element_blank(),
-        plot.margin = margin(5, 110, 5, 5))
+        plot.margin = margin(5, 38, 5, 5))
+
+# Figure-level notes for the manuscript caption:
+# Rank 1 = lowest estimate. Vw mixed = ASReml animal model (5 x 10k panels);
+# Vw B&C = genome-wide among-replicate estimator (PLINK s); B&C 2019 =
+# temporal estimator (10k windows). 21 sites for the Vw pair; 26 for Vw
+# mixed vs B&C 2019; 18 common to all three. B&C 2019 0 -> 1 is missing for
+# the four single-generation sites (23, 26, 37, 60).
 
 p <- (pA | pB | pC) / pD +
-  plot_layout(heights = c(1, 0.95)) +
-  plot_annotation(
-    title = "Site ranking agreement among 0 -> 1 Va estimators",
-    subtitle = paste("Rank 1 = lowest estimate. Vw mixed = ASReml animal model (5 x 10k panels);",
-                     "Vw B&C = genome-wide among-replicate estimator (PLINK s);",
-                     "B&C 2019 = temporal estimator (10k windows)."),
-    caption = paste("No pilot panel. 21 sites for the Vw pair; 26 for Vw mixed vs B&C 2019;",
-                    "18 common to all three. B&C 2019 0 -> 1 is the 0 -> 1 diagonal of the 59 fitdata;",
-                    "it is unavailable for the four single-generation sites (23, 26, 37, 60).")
-  ) &
-  theme(plot.title = element_text(size = 16),
-        plot.subtitle = element_text(size = 11),
-        plot.caption = element_text(size = 8, colour = "grey40"))
+  plot_layout(heights = c(1, 0.95))
 
 print(p)
 
-dir.create(file.path("..", "results", "by-date", today),
-           recursive = TRUE, showWarnings = FALSE)
-ggsave(paste0("../results/by-date/", today, "/va01_method_rank_comparison.pdf"),
-       p, width = 15, height = 11, device = cairo_pdf)
-ggsave(paste0("../results/by-date/", today, "/va01_method_rank_comparison.png"),
-       p, width = 15, height = 11, dpi = 300)
+save_fig(p, "va01_method_rank_comparison",
+         width_mm = fig_w_double, height_mm = 150)
 
 print(as.data.frame(
   m_all[order(rank_mixed),
