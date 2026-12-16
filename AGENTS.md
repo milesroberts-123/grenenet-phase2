@@ -37,6 +37,7 @@ The Snakefile pins `min_version("9.5.1")` and loads `config/config.yaml` from `.
 - Tests are in `resources/R/tests.R` and run via `testthat::test_file("./R/tests.R")` from within the Rmd.
 - The main notebook writes outputs to `results/by-date/<YYYY-MM-DD>/` using `Sys.Date()` in the path.
 - Publication figures use the `pub_theme` / `save_fig()` helpers in the setup chunk of `resources/03_linked_selection.Rmd` (copied from the lepto project): Science Advances canvas widths 90/144/184 mm (max recommended depth 199 mm), 9 pt bold panel letters, no figure titles, cairo PDF plus 600 dpi PNG at final physical size, and a `figure_manifest.tsv` entry. New figure chunks must export through `save_fig()`.
+- Use the `plot:` commit prefix for commits that update figure plotting.
 
 ## Important gotchas
 

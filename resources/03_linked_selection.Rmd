@@ -10503,6 +10503,13 @@ m_vwm_bc  <- merge(vwm, bcs, by = "site")
 m_vwb_bc  <- merge(vwb, bcs, by = "site")
 m_all     <- merge(m_vwm_vwb, bcs, by = "site")
 
+bio_site <- as.data.table(vw_bio1_site)[,
+  .(site = as.integer(site), bio1 = as.numeric(bio1))]
+m_vwm_vwb <- merge(m_vwm_vwb, bio_site, by = "site", all.x = TRUE)
+m_vwm_bc  <- merge(m_vwm_bc,  bio_site, by = "site", all.x = TRUE)
+m_vwb_bc  <- merge(m_vwb_bc,  bio_site, by = "site", all.x = TRUE)
+m_all     <- merge(m_all,     bio_site, by = "site", all.x = TRUE)
+
 m_vwm_vwb[, `:=`(rank_mixed = frank(Vw_mixed), rank_vwbc = frank(Vw_BC))]
 m_vwm_bc[, `:=`(rank_mixed = frank(Vw_mixed), rank_bc = frank(BC2019))]
 m_vwb_bc[, `:=`(rank_vwbc = frank(Vw_BC), rank_bc = frank(BC2019))]
@@ -10550,13 +10557,14 @@ label_sites <- function(...) {
   }
 }
 rank_theme <- pub_theme +
-  theme(legend.position = "bottom")
+  theme(legend.position = "none")
 
-pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC)) +
-  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
-  geom_vline(xintercept = 0, linetype = 3, colour = "grey70") +
+pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC, colour = bio1)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
   geom_point(size = 2.2) +
   label_sites() +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "Vw B&C Va",
        tag = "A",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
@@ -10571,30 +10579,22 @@ pB_sub <- if (n_common_bc < nB) {
   sprintf("n = %d; rho = %+.2f, p = %.2g",
           nB, rhoB$rho, rhoB$p_spearman)
 }
-pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019)) +
-  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
-  geom_vline(xintercept = 0, linetype = 3, colour = "grey70")
-if (n_common_bc < nB) {
-  pB <- pB +
-    geom_point(aes(colour = in_vwbc), size = 2.2) +
-    scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "grey60"),
-                        labels = c(`TRUE` = sprintf("common %d", n_common_bc),
-                                   `FALSE` = sprintf("B&C only %d", bc_only)),
-                        name = NULL)
-} else {
-  pB <- pB + geom_point(size = 2.2)
-}
-pB <- pB +
+pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019, colour = bio1)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
+  geom_point(size = 2.2) +
   label_sites() +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "B&C 2019 Va",
        tag = "B", subtitle = pB_sub) +
   rank_theme
 
-pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019)) +
-  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
-  geom_vline(xintercept = 0, linetype = 3, colour = "grey70") +
+pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
   geom_point(size = 2.2) +
   label_sites() +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw B&C Va", y = "B&C 2019 Va",
        tag = "C",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
@@ -10602,29 +10602,30 @@ pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019)) +
   rank_theme
 
 m_all_long <- melt(
-  m_all[, .(site, rank_bc,
+  m_all[, .(site, rank_bc, bio1,
             `Vw mixed` = rank_mixed,
             `Vw B&C` = rank_vwbc,
             `B&C 2019` = rank_bc)],
-  id.vars = c("site", "rank_bc"),
+  id.vars = c("site", "rank_bc", "bio1"),
   variable.name = "method", value.name = "rank")
 m_all_long[, method := factor(method,
                               levels = c("Vw mixed", "Vw B&C", "B&C 2019"))]
 
 pD <- ggplot(m_all_long, aes(method, rank)) +
-  geom_line(aes(group = site, colour = rank_bc), alpha = 0.75, linewidth = 0.7) +
-  geom_point(aes(colour = rank_bc), size = 2) +
+  geom_line(aes(group = site, colour = bio1), alpha = 0.75, linewidth = 0.7) +
+  geom_point(aes(colour = bio1), size = 2) +
   label_sites(data = m_all_long[method == "B&C 2019"],
               nudge_x = 0.18, hjust = 0) +
   scale_y_reverse(breaks = 1:nrow(m_all)) +
   scale_x_discrete(labels = c("Vw mixed", "Vw B&C", "B&C 2019"),
                    expand = expansion(add = 0.35)) +
-  scale_colour_viridis_c(option = "plasma", direction = -1, name = "B&C 2019 rank") +
+  scale_colour_scico(palette = "berlin",
+                     name = "Mean annual\ntemperature (\u00B0C)") +
   coord_cartesian(clip = "off") +
   labs(x = NULL, y = "Rank (1 = lowest)",
        tag = "D") +
   rank_theme +
-  theme(legend.position = "none",
+  theme(legend.position = "bottom",
         panel.grid.major.x = element_blank(),
         plot.margin = margin(5, 38, 5, 5))
 
