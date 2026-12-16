@@ -107,11 +107,10 @@ save_fig <- function(plot, name, width_mm = fig_w_double,
   # otherwise theme_classic's default subtitle (about 9 pt) wins
   # the journal's minimum type size is 6 pt, so the export theme must not
   # set anything smaller
-  export_theme <- pub_theme +
-    theme(plot.subtitle = element_text(size = 8, hjust = 0),
-          legend.text = element_text(size = 6),
-          legend.title = element_text(size = 7),
-          legend.key.size = grid::unit(3, "mm"))
+  export_theme <- theme(plot.subtitle = element_text(size = 8, hjust = 0),
+                        legend.text = element_text(size = 6),
+                        legend.title = element_text(size = 7),
+                        legend.key.size = grid::unit(3, "mm"))
   ggsave(paste0(stem, ".pdf"), plot + export_theme,
          width = width_mm, height = height_mm, units = "mm",
          device = cairo_pdf, bg = "white")
@@ -9850,7 +9849,7 @@ ggplot(vw_va_base, aes(x = bio1, y = Va)) +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = expression(V[a]),
        # no title: the top line carries the result itself
-       subtitle = sprintf("n = %d, rho = %.2f, p = %.3f",
+       subtitle = sprintf("n = %d, ρ = %.2f, p = %.3f",
                           nrow(vw_va_base), vw_va_base_rho, vw_va_base_p)) +
   theme_minimal(base_size = 16) +
   theme(text = element_text(size = 16, colour = "black"),
@@ -9879,7 +9878,7 @@ ggplot(vw_ne_base, aes(x = bio1, y = log10_Ne)) +
   scale_color_scico(palette = "berlin", guide = "none") +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = expression(log[10] * N[e]),
-       subtitle = sprintf("n = %d, rho = %.2f, p = %.3f",
+       subtitle = sprintf("n = %d, ρ = %.2f, p = %.3f",
                           nrow(vw_ne_base), vw_ne_base_rho, vw_ne_base_p)) +
   theme_minimal(base_size = 16) +
   theme(text = element_text(size = 16, colour = "black"),
@@ -10314,7 +10313,7 @@ ggplot(vw_draws_clim, aes(bio1, Vw)) +
   scale_color_scico(palette = "berlin", guide = "none") +
   labs(x = expression("Mean annual temperature (" * degree * "C)"),
        y = expression(V[w]),
-       title = sprintf("n = %d, rho = %+.2f, p = %.3f",
+       title = sprintf("n = %d, ρ = %+.2f, p = %.3f",
                        nrow(vw_draws_clim), vw_draws_rho$estimate, vw_draws_rho$p.value))
 
 ggsave(paste0("../results/by-date/", today, "/vw_draws_mean_bio1.png"),
@@ -10393,7 +10392,7 @@ ggplot(vw_bc_long[is.finite(Va_bc)], aes(Va_bc, Vw, colour = bio1)) +
               fill = "grey70", alpha = 0.3, linewidth = 0.6) +
   geom_point(size = 2.4) +
   geom_text(data = vw_bc_summary[order(arm)],
-            aes(label = sprintf("n = %d, rho = %+.2f\nmedian ratio %.1fx", n, rho, median_ratio)),
+            aes(label = sprintf("n = %d, ρ = %+.2f\nmedian ratio %.1fx", n, rho, median_ratio)),
             x = Inf, y = Inf, hjust = 1.05, vjust = 1.25, inherit.aes = FALSE, size = 3.6) +
   facet_wrap(~ arm, scales = "free_x") +
   scale_color_scico(palette = "berlin", guide = "none") +
@@ -10433,7 +10432,7 @@ vw_bc_bio[, est := factor(est, levels = c("Vw  (mixed model)",
 
 vw_bc_bio_label <- vw_bc_bio[, {
   ct <- suppressWarnings(cor.test(bio1, value, method = "spearman"))
-  .(label = sprintf("rho = %+.2f, p = %.3f", ct$estimate, ct$p.value))
+  .(label = sprintf("ρ = %+.2f, p = %.3f", ct$estimate, ct$p.value))
 }, by = est]
 
 ggplot(vw_bc_bio, aes(bio1, value)) +
@@ -10607,17 +10606,22 @@ pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC, colour = bio1)) +
                      name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "Vw B&C Va",
        tag = "A",
-       subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
-                          nA, rhoA$rho, rhoA$p_spearman)) +
+       subtitle = bquote(paste("n = ", .(nA), "; ", rho, " = ",
+                               .(sprintf("%+.2f", rhoA$rho)), ", p = ",
+                               .(sprintf("%.2g", rhoA$p_spearman))))) +
   scatter_theme
 
 pB_sub <- if (n_common_bc < nB) {
-  sprintf("all %d: rho = %+.2f, p = %.2g\ncommon %d: rho = %+.2f, p = %.2g",
-          nB, rhoB$rho, rhoB$p_spearman,
-          n_common_bc, rhoB18$rho, rhoB18$p_spearman)
+  bquote(atop(
+    paste("all ", .(nB), ": ", rho, " = ", .(sprintf("%+.2f", rhoB$rho)),
+          ", p = ", .(sprintf("%.2g", rhoB$p_spearman))),
+    paste("common ", .(n_common_bc), ": ", rho, " = ",
+          .(sprintf("%+.2f", rhoB18$rho)), ", p = ",
+          .(sprintf("%.2g", rhoB18$p_spearman)))))
 } else {
-  sprintf("n = %d; rho = %+.2f, p = %.2g",
-          nB, rhoB$rho, rhoB$p_spearman)
+  bquote(paste("n = ", .(nB), "; ", rho, " = ",
+               .(sprintf("%+.2f", rhoB$rho)), ", p = ",
+               .(sprintf("%.2g", rhoB$p_spearman))))
 }
 pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019, colour = bio1)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
@@ -10627,7 +10631,8 @@ pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019, colour = bio1)) +
                      name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw mixed Va", y = "B&C 2019 Va",
        tag = "B", subtitle = pB_sub) +
-  scatter_theme
+  scatter_theme +
+  theme(legend.position = "top", legend.direction = "horizontal")
 
 pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "black") +
@@ -10637,8 +10642,9 @@ pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019, colour = bio1)) +
                      name = "Mean annual\ntemperature (\u00B0C)") +
   labs(x = "Vw B&C Va", y = "B&C 2019 Va",
        tag = "C",
-       subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
-                          nC, rhoC$rho, rhoC$p_spearman)) +
+       subtitle = bquote(paste("n = ", .(nC), "; ", rho, " = ",
+                               .(sprintf("%+.2f", rhoC$rho)), ", p = ",
+                               .(sprintf("%.2g", rhoC$p_spearman))))) +
   scatter_theme
 
 m_all_long <- melt(
@@ -10661,11 +10667,12 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
                    expand = expansion(add = 0.35)) +
   scale_colour_scico(palette = "berlin",
                      name = "Mean annual\ntemperature (\u00B0C)") +
+  guides(colour = "none") +
   coord_cartesian(clip = "off") +
   labs(x = NULL, y = "Rank (1 = lowest)",
        tag = "D") +
   rank_theme +
-  theme(legend.position = "bottom",
+  theme(legend.position = "none",
         panel.grid.major.x = element_blank(),
         plot.margin = margin(5, 38, 5, 5))
 
@@ -10676,7 +10683,7 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
 # four single-generation sites (23, 26, 37, 60); see panel n values.
 
 p <- (pA | pB | pC) / pD +
-  plot_layout(heights = c(0.8, 1.2))
+  plot_layout(heights = c(0.8, 1.2), guides = "keep")
 
 print(p)
 

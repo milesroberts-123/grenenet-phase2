@@ -39,6 +39,7 @@ The Snakefile pins `min_version("9.5.1")` and loads `config/config.yaml` from `.
 - Publication figures use the `pub_theme` / `save_fig()` helpers in the setup chunk of `resources/03_linked_selection.Rmd` (copied from the lepto project): Science Advances canvas widths 90/144/184 mm (max recommended depth 199 mm), 9 pt bold panel letters, no figure titles, cairo PDF plus 600 dpi PNG at final physical size, and a `figure_manifest.tsv` entry. New figure chunks must export through `save_fig()`.
 - Use the `plot:` commit prefix for commits that update figure plotting.
 - Before reporting any rendered figure, open and inspect the actual image at final size. Iterate until label crowding, clipping, legends/colour placement, and title/axis placement are clean; do not hand off an unchecked render.
+- Use Greek symbols in figure labels instead of spelling them out (e.g. `ρ` rather than `rho`); use plotmath expressions when the PDF device needs them.
 
 ## Important gotchas
 
