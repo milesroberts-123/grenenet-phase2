@@ -9945,11 +9945,11 @@ ggsave(paste0("../results/by-date/", today, "/vw_va_by_generation.png"),
        width = 8, height = 5, dpi = 150)
 ```
 
-```{r vw_va_ne_all_intervals}
+```{r vw_va_ne_all_intervals, fig.width=7.25, fig.height=3.94}
 # Vw B&C (PLINK-s) Va and Ne for every measured interval. The Vw mixed model was
 # only fitted for base -> first generation; the package's B&C arm covers 0 -> 1
 # through 4 -> 5, so this is the Vw B&C side across the whole experiment.
-# Site coverage is uneven: 21, 16, 10, 5, 3.
+# Site coverage is uneven across intervals.
 vw_all <- vw_ne_va %>%
   filter(window_set %in% c("base to gen 1", "consecutive generations")) %>%
   left_join(vw_bio1_site, by = "site") %>%
@@ -9986,7 +9986,7 @@ save_fig(p_vw_all, "vw_va_ne_all_intervals",
          width_mm = fig_w_double, height_mm = 100)
 ```
 
-```{r vw_va_ne_all_intervals_box}
+```{r vw_va_ne_all_intervals_box, fig.width=7.25, fig.height=3.94}
 # The same intervals as distributions rather than trajectories: box = the sites
 # measured in that interval, line = one site's change between intervals.
 p_vw_all_box <- ggplot(vw_all_long, aes(interval, value)) +
@@ -10421,9 +10421,9 @@ fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
 
 # Site ranking agreement at generation 0 -> 1
 
-```{r va01_rank_comparison, fig.width=15, fig.height=11}
-# Do the three 0 -> 1 Va estimators rank sites the same way? Scale is irrelevant
-# here, so every comparison is on within-set ranks (rank 1 = lowest estimate).
+```{r va01_rank_comparison, fig.width=7.25, fig.height=7.83}
+# Compare the three 0 -> 1 Va estimators on the actual Va scale (panels A-C)
+# and on within-set ranks (panel D, rank 1 = lowest estimate).
 #
 #   Vw mixed   : Vw_model (ASReml animal model), five 10k panels per site,
 #                site mean from vw_draws_site (53_vw_draws_all_sites.R).
@@ -10432,9 +10432,9 @@ fwrite(vw_bc[order(site), .(site, Vw, se, Va_bc, Va_bc_same, bio1)],
 #   B&C 2019   : temporal estimator, only the 0 -> 1 diagonal of the 59 fitdata
 #                (q = Va * a + F, a = 0.5 * (1/B) * A(0)).
 #
-# No pilot panel is used. The three estimators cover different site sets:
-# 21 sites for the Vw pair, 26 for Vw mixed vs B&C 2019, 18 common to all three.
-# B&C 2019 0 -> 1 is missing for the four single-generation sites (23, 26, 37, 60).
+# No pilot panel is used. The three estimators cover different site sets;
+# the panel subtitles report the actual n and Spearman rho. B&C 2019 0 -> 1
+# is unavailable for the four single-generation sites (23, 26, 37, 60).
 
 suppressPackageStartupMessages({
   library(data.table)
@@ -10512,31 +10512,34 @@ m_all[, `:=`(rank_mixed = frank(Vw_mixed),
 
 m_vwm_bc[, in_vwbc := site %in% m_vwb_bc$site]
 
+nA <- nrow(m_vwm_vwb); nB <- nrow(m_vwm_bc); nC <- nrow(m_vwb_bc)
+nAll <- nrow(m_all)
+n_common_bc <- sum(m_vwm_bc$in_vwbc)
+bc_only <- nB - n_common_bc
+
 res <- rbind(
   pw(m_vwm_vwb$Vw_mixed, m_vwm_vwb$Vw_BC,
-     "Vw mixed vs Vw B&C (21)"),
+     sprintf("Vw mixed vs Vw B&C (%d)", nA)),
   pw(m_vwm_bc$Vw_mixed, m_vwm_bc$BC2019,
-     "Vw mixed vs B&C 2019 (26)"),
+     sprintf("Vw mixed vs B&C 2019 (%d)", nB)),
   pw(m_vwb_bc$Vw_BC, m_vwb_bc$BC2019,
-     "Vw B&C vs B&C 2019 (18)"),
+     sprintf("Vw B&C vs B&C 2019 (%d)", nC)),
   pw(m_all$Vw_mixed, m_all$Vw_BC,
-     "common 18: Vw mixed vs Vw B&C"),
+     sprintf("common %d: Vw mixed vs Vw B&C", nAll)),
   pw(m_all$Vw_mixed, m_all$BC2019,
-     "common 18: Vw mixed vs B&C 2019"),
+     sprintf("common %d: Vw mixed vs B&C 2019", nAll)),
   pw(m_all$Vw_BC, m_all$BC2019,
-     "common 18: Vw B&C vs B&C 2019")
+     sprintf("common %d: Vw B&C vs B&C 2019", nAll))
 )
 print(as.data.frame(res[, .(pair, n, rho = round(rho, 3),
                             p_spearman = signif(p_spearman, 3),
                             tau = round(tau, 3),
                             p_kendall = signif(p_kendall, 3))]))
 
-rhoA <- res[pair == "Vw mixed vs Vw B&C (21)"]
-rhoB <- res[pair == "Vw mixed vs B&C 2019 (26)"]
-rhoC <- res[pair == "Vw B&C vs B&C 2019 (18)"]
-rhoB18 <- res[pair == "common 18: Vw mixed vs B&C 2019"]
-
-nA <- nrow(m_vwm_vwb); nB <- nrow(m_vwm_bc); nC <- nrow(m_vwb_bc)
+rhoA <- res[pair == sprintf("Vw mixed vs Vw B&C (%d)", nA)]
+rhoB <- res[pair == sprintf("Vw mixed vs B&C 2019 (%d)", nB)]
+rhoC <- res[pair == sprintf("Vw B&C vs B&C 2019 (%d)", nC)]
+rhoB18 <- res[pair == sprintf("common %d: Vw mixed vs B&C 2019", nAll)]
 use_repel <- requireNamespace("ggrepel", quietly = TRUE)
 label_sites <- function(...) {
   if (use_repel) {
@@ -10549,44 +10552,50 @@ label_sites <- function(...) {
 rank_theme <- pub_theme +
   theme(legend.position = "bottom")
 
-pA <- ggplot(m_vwm_vwb, aes(rank_mixed, rank_vwbc)) +
-  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
+pA <- ggplot(m_vwm_vwb, aes(Vw_mixed, Vw_BC)) +
+  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
+  geom_vline(xintercept = 0, linetype = 3, colour = "grey70") +
   geom_point(size = 2.2) +
   label_sites() +
-  coord_equal() +
-  scale_x_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
-  scale_y_continuous(limits = c(0.5, nA + 0.5), breaks = pretty_breaks()) +
-  labs(x = "Vw mixed-model rank", y = "Vw B&C rank",
+  labs(x = "Vw mixed Va", y = "Vw B&C Va",
        tag = "A",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nA, rhoA$rho, rhoA$p_spearman)) +
   rank_theme
 
-pB <- ggplot(m_vwm_bc, aes(rank_mixed, rank_bc)) +
-  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
-  geom_point(aes(colour = in_vwbc), size = 2.2) +
+pB_sub <- if (n_common_bc < nB) {
+  sprintf("all %d: rho = %+.2f, p = %.2g\ncommon %d: rho = %+.2f, p = %.2g",
+          nB, rhoB$rho, rhoB$p_spearman,
+          n_common_bc, rhoB18$rho, rhoB18$p_spearman)
+} else {
+  sprintf("n = %d; rho = %+.2f, p = %.2g",
+          nB, rhoB$rho, rhoB$p_spearman)
+}
+pB <- ggplot(m_vwm_bc, aes(Vw_mixed, BC2019)) +
+  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
+  geom_vline(xintercept = 0, linetype = 3, colour = "grey70")
+if (n_common_bc < nB) {
+  pB <- pB +
+    geom_point(aes(colour = in_vwbc), size = 2.2) +
+    scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "grey60"),
+                        labels = c(`TRUE` = sprintf("common %d", n_common_bc),
+                                   `FALSE` = sprintf("B&C only %d", bc_only)),
+                        name = NULL)
+} else {
+  pB <- pB + geom_point(size = 2.2)
+}
+pB <- pB +
   label_sites() +
-  coord_equal() +
-  scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "grey60"),
-                      labels = c(`TRUE` = "common 18", `FALSE` = "B&C only 8"),
-                      name = NULL) +
-  scale_x_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
-  scale_y_continuous(limits = c(0.5, nB + 0.5), breaks = pretty_breaks()) +
-  labs(x = "Vw mixed-model rank", y = "B&C 2019 rank",
-       tag = "B",
-       subtitle = sprintf("all 26: rho = %+.2f, p = %.2g\ncommon 18: rho = %+.2f, p = %.2g",
-                          rhoB$rho, rhoB$p_spearman,
-                          rhoB18$rho, rhoB18$p_spearman)) +
+  labs(x = "Vw mixed Va", y = "B&C 2019 Va",
+       tag = "B", subtitle = pB_sub) +
   rank_theme
 
-pC <- ggplot(m_vwb_bc, aes(rank_vwbc, rank_bc)) +
-  geom_abline(slope = 1, intercept = 0, linetype = 3, colour = "grey45") +
+pC <- ggplot(m_vwb_bc, aes(Vw_BC, BC2019)) +
+  geom_hline(yintercept = 0, linetype = 3, colour = "grey70") +
+  geom_vline(xintercept = 0, linetype = 3, colour = "grey70") +
   geom_point(size = 2.2) +
   label_sites() +
-  coord_equal() +
-  scale_x_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
-  scale_y_continuous(limits = c(0.5, nC + 0.5), breaks = pretty_breaks()) +
-  labs(x = "Vw B&C rank", y = "B&C 2019 rank",
+  labs(x = "Vw B&C Va", y = "B&C 2019 Va",
        tag = "C",
        subtitle = sprintf("n = %d; rho = %+.2f, p = %.2g",
                           nC, rhoC$rho, rhoC$p_spearman)) +
@@ -10622,17 +10631,16 @@ pD <- ggplot(m_all_long, aes(method, rank)) +
 # Figure-level notes for the manuscript caption:
 # Rank 1 = lowest estimate. Vw mixed = ASReml animal model (5 x 10k panels);
 # Vw B&C = genome-wide among-replicate estimator (PLINK s); B&C 2019 =
-# temporal estimator (10k windows). 21 sites for the Vw pair; 26 for Vw
-# mixed vs B&C 2019; 18 common to all three. B&C 2019 0 -> 1 is missing for
-# the four single-generation sites (23, 26, 37, 60).
+# temporal estimator (10k windows). B&C 2019 0 -> 1 is unavailable for the
+# four single-generation sites (23, 26, 37, 60); see panel n values.
 
 p <- (pA | pB | pC) / pD +
-  plot_layout(heights = c(1, 0.95))
+  plot_layout(heights = c(0.8, 1.2))
 
 print(p)
 
 save_fig(p, "va01_method_rank_comparison",
-         width_mm = fig_w_double, height_mm = 150)
+         width_mm = fig_w_double, height_mm = 199)
 
 print(as.data.frame(
   m_all[order(rank_mixed),
