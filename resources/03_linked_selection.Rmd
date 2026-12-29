@@ -3230,7 +3230,7 @@ print(kmate_cov_qc[, .(series = .N, clamped = sum(n_clamped),
 
 ```{r cov_sampling_variance, fig.width=3.54, fig.height=3.35}
 # Negative temporal covariance vs the sampling variance of the shared pool.
-# Two exports: pair-level raw points and site means with the through-origin fit.
+# One combined export: A pair-level raw points, B site means with the through-origin fit.
 # Correcting for finite sample size adds back the binomial shared-time-point term
 # v = mean(p(1-p)/(n-1)) to consecutive-interval covariances. Any remaining dependence
 # of the corrected covariance on v measures overdispersion of the pool frequencies:
@@ -3314,8 +3314,11 @@ p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
        y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
   pub_theme
 
-save_fig(p_cov_v_points, "cov_sampling_variance_points", width_mm = fig_w_single, height_mm = 85)
-save_fig(p_cov_v_sites, "cov_sampling_variance_sites", width_mm = fig_w_single, height_mm = 85)
+p_cov_v <- (p_cov_v_points | p_cov_v_sites) +
+  patchwork::plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_text(face = "bold", size = 9))
+
+save_fig(p_cov_v, "cov_sampling_variance", width_mm = fig_w_double, height_mm = 85)
 ```
 
 ```{r cov_vs_sample_size, fig.width=3.54, fig.height=3.35}
