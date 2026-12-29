@@ -3332,16 +3332,19 @@ cov_n_rho <- suppressWarnings(cor.test(cov_n_pairs$y_cor, cov_n_pairs$n, method 
 
 p_cov_n <- ggplot(cov_n_pairs, aes(n, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
-  geom_point(aes(colour = clamped), size = 0.9, alpha = 0.5, stroke = 0) +
+  geom_point(aes(colour = clamped), size = 0.8, alpha = 0.4, stroke = 0) +
   scale_colour_manual(values = c(`FALSE` = "#2166AC", `TRUE` = "#B2182B"),
                       labels = c(`FALSE` = "No", `TRUE` = "Yes"),
                       name = "Variance clamped") +
-  scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
+  scale_x_log10(breaks = c(10, 30, 100, 300),
+                labels = c("10", "30", "100", "300"),
+                expand = expansion(mult = c(0.03, 0.05))) +
+  scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
   annotate("text", x = 820, y = -0.095, hjust = 1, size = 6 / .pt,
            family = "Helvetica",
            label = sprintf("Spearman \u03c1 = %+.2f, p = %.1e (n = %d)",
                            cov_n_rho$estimate, cov_n_rho$p.value, nrow(cov_n_pairs))) +
-  labs(x = "Sample size (chromosomes)",
+  labs(x = "Sample size (chromosomes, log scale)",
        y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
   pub_theme +
   theme(legend.position = "inside",
