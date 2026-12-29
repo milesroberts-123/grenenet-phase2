@@ -3322,7 +3322,7 @@ p_cov_v <- (p_cov_v_points | p_cov_v_sites) +
   patchwork::plot_annotation(tag_levels = "A") &
   theme(plot.tag = element_text(face = "bold", size = 9))
 
-save_fig(p_cov_v, "cov_sampling_variance", width_mm = fig_w_double, height_mm = 85)
+save_fig(p_cov_v, "cov_sampling_variance", width_mm = fig_w_1p5, height_mm = 85)
 ```
 
 ```{r cov_vs_sample_size, fig.width=3.54, fig.height=3.35}
