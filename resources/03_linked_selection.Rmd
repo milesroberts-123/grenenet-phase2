@@ -3239,10 +3239,9 @@ print(kmate_cov_qc[, .(series = .N, clamped = sum(n_clamped),
 # uncorrected minus corrected variance of an interval is v(start) + v(end), so
 # forward recursion from the seed-mix variance gives v at every sampled generation.
 
-# Shared-pool sampling variance at generation t has expectation E[p_t(1 - p_t)] / n_t.
-# The diagonal correction uses the across-locus estimator
-# mean[p_t(1 - p_t) / (n_t - 1)], which is unbiased for that quantity; the x-axis
-# label shows this estimator with the n_t - 1 denominator.
+# Shared-pool sampling variance at generation t is
+# E[p_t(1 - p_t)] / (n_t - 1), shown on the x-axis label and computed from the
+# diagonal correction.
 seedmix_n <- 10000
 v_seedmix <- mean(gen0$X0_0_0 * (1 - gen0$X0_0_0), na.rm = TRUE) / (seedmix_n - 1)
 diag_delta <- diag(kmate_covmat) - diag(kmate_covmat_corrected)
@@ -3285,7 +3284,7 @@ cat(sprintf("pairs %d across %d sites | site-mean slope %.2f (R2 %.2f) | phi %.2
             1 - slope_v))
 
 cov_v_xlab <- expression(atop("Shared-pool sampling variance",
-                              v == frac(bar(p[t] * (1 - p[t])), n[t] - 1)))
+                              v == frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t] - 1)))
 
 p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
