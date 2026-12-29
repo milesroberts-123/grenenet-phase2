@@ -3289,7 +3289,9 @@ cov_v_xlab <- expression(atop("Shared-pool sampling variance",
 p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
   geom_point(size = 0.8, alpha = 0.35, colour = "#2166AC", stroke = 0) +
-  scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
+  scale_x_log10(breaks = c(1e-4, 1e-3, 1e-2),
+                labels = scales::label_log(),
+                expand = expansion(mult = c(0.03, 0.05))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
   labs(subtitle = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v)),
        x = cov_v_xlab,
@@ -3300,7 +3302,10 @@ p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
   geom_abline(slope = slope_v, intercept = 0, colour = "#B2182B", linewidth = 0.7) +
   geom_point(size = 2.2, colour = "black", fill = "black", shape = 21, stroke = 0) +
-  scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
+  scale_x_log10(breaks = c(1e-4, 1e-3, 1e-2),
+                labels = scales::label_log(),
+                limits = c(1e-4, 1e-2),
+                expand = expansion(mult = c(0.03, 0.05))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
   labs(subtitle = bquote(paste("slope = ", .(sprintf("%.2f", slope_v)),
                                ", ", R^2, " = ",
