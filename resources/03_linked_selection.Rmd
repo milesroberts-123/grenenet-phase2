@@ -3293,10 +3293,12 @@ p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
                 labels = scales::label_log(),
                 expand = expansion(mult = c(0.03, 0.05))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
-  labs(subtitle = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v)),
+  labs(title = "all increment pairs",
+       subtitle = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v)),
        x = cov_v_xlab,
        y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
-  pub_theme
+  pub_theme +
+  theme(plot.subtitle = element_text(hjust = 0.5))
 
 p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
@@ -3307,12 +3309,14 @@ p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
                 limits = c(1e-4, 1e-2),
                 expand = expansion(mult = c(0.03, 0.05))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
-  labs(subtitle = bquote(paste("slope = ", .(sprintf("%.2f", slope_v)),
+  labs(title = "site-level averages",
+       subtitle = bquote(paste("slope = ", .(sprintf("%.2f", slope_v)),
                                ", ", R^2, " = ",
                                .(sprintf("%.2f", summary(fit_v0)$r.squared)))),
        x = cov_v_xlab,
        y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
-  pub_theme
+  pub_theme +
+  theme(plot.subtitle = element_text(hjust = 0.5))
 
 p_cov_v <- (p_cov_v_points | p_cov_v_sites) +
   patchwork::plot_annotation(tag_levels = "A") &
