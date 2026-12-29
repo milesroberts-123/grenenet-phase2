@@ -3239,6 +3239,9 @@ print(kmate_cov_qc[, .(series = .N, clamped = sum(n_clamped),
 # uncorrected minus corrected variance of an interval is v(start) + v(end), so
 # forward recursion from the seed-mix variance gives v at every sampled generation.
 
+# Shared-pool sampling variance at generation t is v_t = E[p_t(1 - p_t)] / n_t.
+# The diagonal correction estimates it across loci as mean[p_t(1 - p_t) / (n_t - 1)],
+# which is unbiased for that quantity.
 seedmix_n <- 10000
 v_seedmix <- mean(gen0$X0_0_0 * (1 - gen0$X0_0_0), na.rm = TRUE) / (seedmix_n - 1)
 diag_delta <- diag(kmate_covmat) - diag(kmate_covmat_corrected)
@@ -3277,33 +3280,32 @@ site_cov_v <- cov_pairs[, .(mean_cov = mean(y_cor), mean_v = mean(v), pairs = .N
 fit_v0 <- lm(mean_cov ~ mean_v - 1, site_cov_v)
 slope_v <- unname(coef(fit_v0)[1])
 cat(sprintf("pairs %d across %d sites | site-mean slope %.2f (R2 %.2f) | phi %.2f\n",
-            nrow(cov_pairs), nrow(site_cov_v), -slope_v, summary(fit_v0)$r.squared,
+            nrow(cov_pairs), nrow(site_cov_v), slope_v, summary(fit_v0)$r.squared,
             1 - slope_v))
 
-p_cov_v_points <- ggplot(cov_pairs, aes(v, -y_cor)) +
+cov_v_xlab <- expression(atop("Shared-pool sampling variance",
+                              v == frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t])))
+
+p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
   geom_point(size = 0.8, alpha = 0.35, colour = "#2166AC", stroke = 0) +
-  annotate("text", x = 0.0002, y = 0.092, hjust = 0, size = 6 / .pt,
-           family = "Helvetica", lineheight = 1.0,
-           label = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v))) +
   scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
-  labs(x = "Shared-pool sampling variance, v",
-       y = expression(-Cov(Delta*p[t], Delta*p[t+1]))) +
+  labs(title = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v)),
+       x = cov_v_xlab,
+       y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
   pub_theme
 
-p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, -mean_cov)) +
+p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
-  geom_abline(slope = -slope_v, intercept = 0, colour = "#B2182B", linewidth = 0.5) +
+  geom_abline(slope = slope_v, intercept = 0, colour = "#B2182B", linewidth = 0.5) +
   geom_point(size = 1.9, colour = "black", fill = "black", shape = 21, stroke = 0) +
-  annotate("text", x = 0.0002, y = 0.025, hjust = 0, size = 6 / .pt,
-           family = "Helvetica", lineheight = 1.0,
-           label = sprintf("slope = %.2f\nR\u00b2 = %.2f",
-                           -slope_v, summary(fit_v0)$r.squared)) +
   scale_x_continuous(expand = expansion(mult = c(0.02, 0.03))) +
   scale_y_continuous(expand = expansion(mult = c(0.02, 0.04))) +
-  labs(x = "Shared-pool sampling variance, v",
-       y = expression(-Cov(Delta*p[t], Delta*p[t+1]))) +
+  labs(title = sprintf("slope = %.2f, R\u00b2 = %.2f",
+                       slope_v, summary(fit_v0)$r.squared),
+       x = cov_v_xlab,
+       y = expression(Cov(Delta*p[t], Delta*p[t+1]))) +
   pub_theme
 
 save_fig(p_cov_v_points, "cov_sampling_variance_points", width_mm = fig_w_single, height_mm = 85)
