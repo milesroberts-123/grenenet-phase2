@@ -3288,7 +3288,7 @@ cov_v_xlab <- expression(atop("Shared-pool sampling variance",
 
 p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
-  geom_point(size = 0.8, alpha = 0.35, colour = "#2166AC", stroke = 0) +
+  geom_point(size = 0.8, alpha = 0.35, colour = "black", stroke = 0) +
   scale_x_log10(breaks = c(1e-4, 1e-3, 1e-2),
                 labels = scales::label_log(),
                 expand = expansion(mult = c(0.03, 0.05))) +
