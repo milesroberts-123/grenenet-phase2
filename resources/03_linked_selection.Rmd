@@ -107,7 +107,7 @@ save_fig <- function(plot, name, width_mm = fig_w_double,
   # otherwise theme_classic's default subtitle (about 9 pt) wins
   # the journal's minimum type size is 6 pt, so the export theme must not
   # set anything smaller
-  export_theme <- theme(plot.subtitle = element_text(size = 8, hjust = 0),
+  export_theme <- theme(plot.subtitle = element_text(size = 8),
                         legend.text = element_text(size = 6),
                         legend.title = element_text(size = 7),
                         legend.key.size = grid::unit(3, "mm"))
@@ -3284,7 +3284,7 @@ cat(sprintf("pairs %d across %d sites | site-mean slope %.2f (R2 %.2f) | phi %.2
             1 - slope_v))
 
 cov_v_xlab <- expression(atop("Shared-pool sampling variance",
-                              v == frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t] - 1)))
+                              group("(", frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t] - 1), ")")))
 
 p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
