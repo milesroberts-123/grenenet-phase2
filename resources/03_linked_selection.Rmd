@@ -3284,7 +3284,7 @@ cat(sprintf("pairs %d across %d sites | site-mean slope %.2f (R2 %.2f) | phi %.2
             1 - slope_v))
 
 cov_v_xlab <- expression(atop("Shared-pool sampling variance",
-                              group("(", frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t] - 1), ")")))
+                              bgroup("(", frac(E * group("[", p[t] * (1 - p[t]), "]"), n[t] - 1), ")")))
 
 p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   geom_hline(yintercept = 0, colour = "grey65", linetype = 2, linewidth = 0.25) +
