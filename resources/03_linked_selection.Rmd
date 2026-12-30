@@ -3296,7 +3296,7 @@ p_cov_v_points <- ggplot(cov_pairs, aes(v, y_cor)) +
   labs(title = "all increment pairs",
        subtitle = sprintf("%d pairs, %d sites", nrow(cov_pairs), nrow(site_cov_v)),
        x = cov_v_xlab,
-       y = "n-corrected\nCov()") +
+       y = expression(atop("n-corrected", Cov(Delta*p[t], Delta*p[t+1])))) +
   pub_theme +
   theme(plot.subtitle = element_text(hjust = 0.5))
 
@@ -3314,7 +3314,7 @@ p_cov_v_sites <- ggplot(site_cov_v, aes(mean_v, mean_cov)) +
                                ", ", R^2, " = ",
                                .(sprintf("%.2f", summary(fit_v0)$r.squared)))),
        x = cov_v_xlab,
-       y = "n-corrected\nCov()") +
+       y = expression(atop("n-corrected", Cov(Delta*p[t], Delta*p[t+1])))) +
   pub_theme +
   theme(plot.subtitle = element_text(hjust = 0.5))
 
@@ -3372,7 +3372,7 @@ p_cov_n <- ggplot(cov_n_pairs, aes(n, y_cor)) +
            label = sprintf("Spearman \u03c1 = %+.2f, p = %.1e (n = %d)",
                            cov_n_rho$estimate, cov_n_rho$p.value, nrow(cov_n_pairs))) +
   labs(x = "Sample size (chromosomes, log scale)",
-       y = "n-corrected\nCov()") +
+       y = expression(atop("n-corrected", Cov(Delta*p[t], Delta*p[t+1])))) +
   pub_theme +
   theme(legend.position = "inside",
         legend.position.inside = c(0.98, 0.98),
